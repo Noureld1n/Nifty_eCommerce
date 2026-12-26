@@ -75,8 +75,8 @@ export default function LoginPage() {
 
   return (
     <AuthCard
-      title="Welcome back"
-      subtitle="Log in to keep your account and orders in one place."
+      title="Log in to Nifty"
+      subtitle="See your orders, wishlist and cart."
       footer={<>New to Nifty? <Link to="/register">Create an account</Link></>}
     >
       {flash && <Alert tone="success">{flash}</Alert>}

@@ -1,10 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Text } from 'react-native';
 import { RequireRole } from '../../../auth/RouteGuards';
 import { CustomerAppearance } from '../../../components/account/CustomerAppearance';
 import { CUSTOMER_SECTIONS } from '../../../components/account/CustomerSections';
 import { useScreenTitle } from '../../../components/AppShell';
-import { Card } from '../../../components/ui';
+import { EmptyState } from '../../../components/ui';
 
 const SECTIONS = {
   ...CUSTOMER_SECTIONS,
@@ -28,8 +27,9 @@ export default function AccountSectionScreen() {
 function NotFoundSection() {
   useScreenTitle('Account');
   return (
-    <Card>
-      <Text>That account section does not exist.</Text>
-    </Card>
+    <EmptyState
+      title="Page not found"
+      description="That account section does not exist."
+    />
   );
 }

@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { useSession } from '../auth/useSession';
 import { Alert, Button, LoadingState } from '../components/ui';
+import { homeFor } from '../lib/commerce';
 import { useAppTheme } from '../ThemeProvider';
 
 export default function IndexScreen() {
@@ -13,9 +14,7 @@ export default function IndexScreen() {
 
   useEffect(() => {
     if (status === 'authenticated' && role) {
-      router.replace(
-        role === 'ROLE_ADMIN' ? '/admin/analytics' : '/shop',
-      );
+      router.replace(homeFor(role));
     } else if (status === 'anonymous') {
       router.replace('/shop');
     }

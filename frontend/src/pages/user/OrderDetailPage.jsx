@@ -4,11 +4,10 @@ import { orderApi } from '../../api/customerCommerceApi'
 import { Alert, Button } from '../../components/ui'
 import { useFetch } from '../../hooks/useFetch'
 import { useTitle } from '../../hooks/useTitle'
-import { formatDate } from '../../lib/format'
+import { enumLabel, formatDate, orderBadge } from '../../lib/format'
 import './CommercePages.css'
 
 const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(Number(value ?? 0))
-const pretty = (value) => value ? value.toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : '—'
 const addressText = (address) => address
   ? [address.street, address.city, address.state, address.zipcode, address.countryCode].filter(Boolean).join(', ')
   : 'No longer available'
@@ -65,7 +64,7 @@ export default function OrderDetailPage() {
           <h1>Order #{order.id}</h1>
           <p>Placed {formatDate(order.createdAt)}</p>
         </div>
-        <span className={`badge ${order.status === 'CANCELLED' ? 'badge--off' : 'badge--ok'}`}>{pretty(order.status)}</span>
+        <span className={orderBadge(order.status)}>{enumLabel(order.status)}</span>
       </div>
       {message && <Alert tone="success">{message}</Alert>}
       {actionError && <Alert tone="error">{actionError}</Alert>}
@@ -88,8 +87,8 @@ export default function OrderDetailPage() {
         <div className="section__intro"><h2 id="delivery-title">Delivery & shipment</h2><p>Shipment details are updated as your order moves through fulfillment.</p></div>
         <div className="order-shipment">
           <dl className="facts">
-            <div><dt>Order status</dt><dd>{pretty(order.status)}</dd></div>
-            <div><dt>Shipment status</dt><dd>{pretty(shipment?.status)}</dd></div>
+            <div><dt>Order status</dt><dd>{enumLabel(order.status)}</dd></div>
+            <div><dt>Shipment status</dt><dd>{enumLabel(shipment?.status)}</dd></div>
             <div><dt>Carrier</dt><dd>{shipment?.carrier || 'Not assigned yet'}</dd></div>
             <div><dt>Tracking number</dt><dd>{shipment?.trackingNumber || 'Not assigned yet'}</dd></div>
             <div><dt>Expected delivery</dt><dd>{formatDate(shipment?.expectedDeliveryAt)}</dd></div>
@@ -105,7 +104,7 @@ export default function OrderDetailPage() {
       <section className="section" aria-labelledby="payment-title">
         <div className="section__intro"><h2 id="payment-title">Payment</h2><p>Online payment is not available yet.</p></div>
         <div className="order-payment">
-          <span>Payment status</span><strong>{pretty(order.paymentStatus)}</strong>
+          <span>Payment status</span><strong>{enumLabel(order.paymentStatus)}</strong>
         </div>
       </section>
 

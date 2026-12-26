@@ -5,10 +5,11 @@ import { Alert, Button, TextField } from '../components/ui';
 import { GuestOnly } from '../auth/RouteGuards';
 import { useSession } from '../auth/useSession';
 import { ApiError } from '../api/client';
+import { EMAIL_RE, homeFor } from '../lib/commerce';
 
 export default function LoginScreen() {
   const { login, notice, setNotice } = useSession();
-  const params = useLocalSearchParams<{ message?: string }>();
+  const params = useLocalSearchParams<{ reset?: string }>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -17,7 +18,7 @@ export default function LoginScreen() {
   async function submit() {
     setError('');
     setNotice('');
-    if (!email.trim() || !email.includes('@')) {
+    if (!EMAIL_RE.test(email.trim())) {
       setError('Enter the email you registered with.');
       return;
     }
@@ -29,7 +30,7 @@ export default function LoginScreen() {
     setBusy(true);
     try {
       const user = await login(email.trim().toLowerCase(), password);
-      router.replace(user.role === 'ROLE_ADMIN' ? '/admin/analytics' : '/shop');
+      router.replace(homeFor(user.role));
     } catch (requestError) {
       setError(
         requestError instanceof ApiError
@@ -44,10 +45,14 @@ export default function LoginScreen() {
   return (
     <GuestOnly>
       <AuthScreen
-        title="Welcome back"
-        subtitle="Log in to manage your account and orders."
+        title="Log in to Nifty"
+        subtitle="See your orders, wishlist and cart."
       >
-        {params.message ? <Alert tone="success">{params.message}</Alert> : null}
+        {params.reset ? (
+          <Alert tone="success">
+            Password updated. Log in with your new password.
+          </Alert>
+        ) : null}
         {notice ? <Alert tone="info">{notice}</Alert> : null}
         {error ? <Alert tone="error">{error}</Alert> : null}
         <TextField

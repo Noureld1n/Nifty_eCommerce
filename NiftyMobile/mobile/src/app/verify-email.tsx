@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { authApi } from '../../api/authApi';
-import { ApiError } from '../../api/client';
-import { AuthLink, AuthScreen } from '../../components/AuthScreen';
-import { Alert, LoadingState } from '../../components/ui';
+import { authApi } from '../api/authApi';
+import { ApiError } from '../api/client';
+import { AuthLink, AuthScreen } from '../components/AuthScreen';
+import { Alert, LoadingState } from '../components/ui';
 
 export default function VerifyEmailScreen() {
   const { token } = useLocalSearchParams<{ token?: string }>();
@@ -38,15 +38,14 @@ export default function VerifyEmailScreen() {
   return (
     <AuthScreen
       title="Verify your email"
-      subtitle="Email verification is handled by the existing Nifty account service."
+      subtitle="Verify your address to finish creating your account."
     >
       {status === 'loading' ? <LoadingState label="Verifying email" /> : null}
       {status === 'success' ? <Alert tone="success">{message}</Alert> : null}
       {status === 'error' ? <Alert tone="error">{message}</Alert> : null}
       {status === 'waiting' ? (
         <Alert tone="info">
-          Open the verification link from your email. The link can include a
-          token query parameter.
+          Open the verification link we sent to your email.
         </Alert>
       ) : null}
       <AuthLink label="Back to log in" href="/login" />

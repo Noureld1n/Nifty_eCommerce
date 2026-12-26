@@ -5,6 +5,13 @@ import { authApi } from '../api/authApi';
 import { ApiError } from '../api/client';
 import { AuthLink, AuthScreen } from '../components/AuthScreen';
 import { Alert, Button, TextField } from '../components/ui';
+import {
+  EMAIL_RE,
+  PASSWORD_MESSAGE,
+  PASSWORD_RE,
+  PHONE_MESSAGE,
+  PHONE_RE,
+} from '../lib/commerce';
 
 export default function RegisterScreen() {
   const [firstName, setFirstName] = useState('');
@@ -22,16 +29,16 @@ export default function RegisterScreen() {
       setError('Enter your first and last name.');
       return;
     }
-    if (!email.trim().includes('@')) {
+    if (!EMAIL_RE.test(email.trim())) {
       setError('Enter a valid email address.');
       return;
     }
-    if (!/^(?:\+?[0-9]{7,20})?$/.test(phone.trim())) {
-      setError('Enter a valid phone number, or leave it blank.');
+    if (phone.trim() && !PHONE_RE.test(phone.trim())) {
+      setError(PHONE_MESSAGE);
       return;
     }
-    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,72}$/.test(password)) {
-      setError('Use 8–72 characters with at least one letter and one number.');
+    if (!PASSWORD_RE.test(password)) {
+      setError(PASSWORD_MESSAGE);
       return;
     }
     if (password !== confirmPassword) {
@@ -114,6 +121,7 @@ export default function RegisterScreen() {
           secureTextEntry
           autoComplete="new-password"
           textContentType="newPassword"
+          hint="8–72 characters with at least one letter and one number"
         />
         <TextField
           label="Confirm password"

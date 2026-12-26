@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { authApi } from '../../api/authApi'
 import AuthCard from '../../components/AuthCard'
-import { Alert, Button, Field } from '../../components/ui'
+import { Alert, Button, Field, MailIcon } from '../../components/ui'
 import { useForm } from '../../hooks/useForm'
 import { validate, validators } from '../../lib/validation'
 
@@ -37,7 +37,7 @@ export default function ForgotPasswordPage() {
     >
       {done ? (
         <>
-          <div className="state-mark state-mark--wait" aria-hidden="true">✉</div>
+          <div className="state-mark state-mark--wait" aria-hidden="true"><MailIcon /></div>
           <Alert tone="success">{done}</Alert>
           {import.meta.env.DEV && (
             <p className="hint">Local development: read the email in Mailpit at <a href="http://localhost:8025" target="_blank" rel="noreferrer">localhost:8025</a>.</p>

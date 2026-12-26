@@ -4,6 +4,7 @@ import { authApi } from '../api/authApi';
 import { ApiError } from '../api/client';
 import { AuthLink, AuthScreen } from '../components/AuthScreen';
 import { Alert, Button, TextField } from '../components/ui';
+import { PASSWORD_MESSAGE, PASSWORD_RE } from '../lib/commerce';
 
 export default function ResetPasswordScreen() {
   const { token } = useLocalSearchParams<{ token?: string }>();
@@ -18,8 +19,8 @@ export default function ResetPasswordScreen() {
       setError('This reset link is missing its token. Request a new link.');
       return;
     }
-    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,72}$/.test(password)) {
-      setError('Use 8–72 characters with at least one letter and one number.');
+    if (!PASSWORD_RE.test(password)) {
+      setError(PASSWORD_MESSAGE);
       return;
     }
     if (password !== confirmPassword) {
@@ -32,7 +33,7 @@ export default function ResetPasswordScreen() {
       await authApi.resetPassword(token, password);
       router.replace({
         pathname: '/login',
-        params: { message: 'Password updated. Log in with your new password.' },
+        params: { reset: '1' },
       });
     } catch (requestError) {
       const fieldErrors =
@@ -65,6 +66,7 @@ export default function ResetPasswordScreen() {
         secureTextEntry
         autoComplete="new-password"
         textContentType="newPassword"
+        hint="8–72 characters with at least one letter and one number"
       />
       <TextField
         label="Confirm new password"

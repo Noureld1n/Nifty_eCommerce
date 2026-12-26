@@ -62,7 +62,7 @@ export default function ProfilePage() {
       <div className="page-head">
         <Avatar user={user} size="4.25rem" />
         <div className="page-head__text">
-          <h1>Hi, {user.firstName}</h1>
+          <h1>{user.firstName} {user.lastName}</h1>
           <p>{user.email}</p>
         </div>
       </div>

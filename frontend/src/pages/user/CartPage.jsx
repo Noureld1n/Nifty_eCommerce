@@ -4,6 +4,7 @@ import { addressApi, cartApi } from '../../api/customerCommerceApi'
 import { Alert, Button } from '../../components/ui'
 import { useFetch } from '../../hooks/useFetch'
 import { useTitle } from '../../hooks/useTitle'
+import { enumLabel } from '../../lib/format'
 import './CommercePages.css'
 
 const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(Number(value ?? 0))
@@ -113,7 +114,7 @@ export default function CartPage() {
       {addressState.error && <Alert tone="error">Addresses could not be loaded: {addressState.error}</Alert>}
 
       {!cartState.error && !cartState.loading && !cart?.items?.length && (
-        <div className="empty"><strong>Your cart is empty</strong>Find something you love in the shop.<p><Link className="btn btn--primary btn--small" to="/shop">Browse the shop</Link></p></div>
+        <div className="empty"><strong>Your cart is empty</strong>Products you add in the shop will appear here.<p><Link className="btn btn--primary btn--small" to="/shop">Browse the shop</Link></p></div>
       )}
       {cart?.items?.length > 0 && (
         <div className="cart-layout">
@@ -156,7 +157,7 @@ export default function CartPage() {
                 </div>
               </article>
             ))}
-            <Button small variant="quiet" loading={busyId === 'cart'} onClick={abandon}>Clear cart</Button>
+            <Button className="cart-clear" small variant="quiet" loading={busyId === 'cart'} onClick={abandon}>Clear cart</Button>
           </section>
 
           <aside className="cart-summary">
@@ -176,7 +177,7 @@ export default function CartPage() {
                 <label className="field">
                   <span>Delivery address</span>
                   <select value={chosenShippingId} onChange={(event) => setShippingId(event.target.value)}>
-                    {addresses.map((address) => <option key={address.id} value={address.id}>{address.addressType} · {addressLabel(address)}</option>)}
+                    {addresses.map((address) => <option key={address.id} value={address.id}>{enumLabel(address.addressType)} · {addressLabel(address)}</option>)}
                   </select>
                 </label>
                 <label className="cart-same-address">
@@ -187,7 +188,7 @@ export default function CartPage() {
                   <label className="field">
                     <span>Billing address</span>
                     <select value={billingId || chosenShippingId} onChange={(event) => setBillingId(event.target.value)}>
-                      {addresses.map((address) => <option key={address.id} value={address.id}>{address.addressType} · {addressLabel(address)}</option>)}
+                      {addresses.map((address) => <option key={address.id} value={address.id}>{enumLabel(address.addressType)} · {addressLabel(address)}</option>)}
                     </select>
                   </label>
                 )}

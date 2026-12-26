@@ -5,6 +5,7 @@ import { cartApi, reviewApi, wishlistApi } from '../../api/customerCommerceApi'
 import { useAuth } from '../../auth/useAuth'
 import { Alert, Button, Field, Pager } from '../../components/ui'
 import HeartIcon from '../../components/HeartIcon'
+import Logo from '../../components/Logo'
 import { useFetch } from '../../hooks/useFetch'
 import { useTitle } from '../../hooks/useTitle'
 import { normalizePage } from '../../lib/format'
@@ -251,7 +252,7 @@ export default function ProductDetailPage() {
           <div className="shop-detail__main-image" key={selected?.variantItemId}>
             {image
               ? <img src={image.imageUrl} alt={image.altText || currentProduct.name} />
-              : <span className="shop-detail__placeholder" aria-hidden="true">Nifty</span>}
+              : <span className="shop-detail__placeholder" aria-hidden="true"><Logo size={176} speed="paused" /></span>}
           </div>
           {images.length > 1 && (
             <div className="shop-detail__thumbs" aria-label="Product images">
@@ -272,9 +273,7 @@ export default function ProductDetailPage() {
         </div>
 
         <div className="shop-detail__info">
-          <span className="shop-detail__category">{currentProduct.categoryName || currentProduct.type?.toLowerCase()}</span>
           <h1>{currentProduct.name}</h1>
-          <span className="shop-detail__type">{currentProduct.type?.toLowerCase()}</span>
           {summaryState.error
             ? <p className="shop-muted">Reviews are unavailable right now.</p>
             : summaryState.data?.reviewCount > 0
@@ -319,18 +318,10 @@ export default function ProductDetailPage() {
             </fieldset>
           )}
           {selected && (
-            <p className="shop-detail__stock">
+            <p className={`shop-detail__stock ${selected.stockQuantity > 0 ? '' : 'shop-detail__stock--out'}`}>
               {stockLabel}
               {selected.additionalDescription && ` · ${selected.additionalDescription}`}
             </p>
-          )}
-
-          {details.length > 0 && (
-            <dl className="shop-detail__facts">
-              {details.map((item) => (
-                <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>
-              ))}
-            </dl>
           )}
 
           <div className="shop-detail__customer-actions">
@@ -358,38 +349,65 @@ export default function ProductDetailPage() {
                     Log in to add to cart
                   </Link>
                   <Link className="btn btn--ghost" to="/login" state={{ from: location.pathname }}>
-                    Log in to save this piece
+                    Log in to save to wishlist
                   </Link>
                 </>}
             {wishlistError && <Alert tone="error">{wishlistError}</Alert>}
             {isCustomer && wishlistState.error && <Alert tone="error">{wishlistState.error}</Alert>}
           </div>
+
+          {details.length > 0 && (
+            <dl className="shop-detail__facts">
+              {details.map((item) => (
+                <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>
+              ))}
+            </dl>
+          )}
         </div>
       </div>
 
       {currentProduct.details && (
         <section className="shop-detail__description-block">
-          <h2>More about this piece</h2>
+          <h2>Details</h2>
           <p>{currentProduct.details}</p>
         </section>
       )}
 
       <section className="shop-reviews" id="customer-reviews" aria-labelledby="reviews-title">
         <div className="shop-reviews__heading">
-          <div>
-            <span className="shop-kicker">From the community</span>
-            <h2 id="reviews-title">Customer reviews</h2>
-          </div>
+          <h2 id="reviews-title">Customer reviews</h2>
           {summaryState.data?.reviewCount > 0 && (
             <Rating value={summaryState.data.averageRating} count={summaryState.data.reviewCount} />
           )}
         </div>
 
+        {reviewsState.error && <Alert tone="error">{reviewsState.error}</Alert>}
+        {!reviewsState.error && !reviewsState.loading && reviewList.items.length === 0 && (
+          <div className="empty"><strong>No reviews yet</strong>Reviews from customers will appear here.</div>
+        )}
+        <div className="shop-review-list" aria-busy={reviewsState.loading}>
+          {reviewList.items.map((review) => (
+            <article className="shop-review" key={review.id}>
+              <header>
+                <strong>{review.customerName}</strong>
+                <Rating value={review.rating} />
+                {review.recommended != null && (
+                  <span className={`badge ${review.recommended ? 'badge--ok' : 'badge--off'}`}>
+                    {review.recommended ? 'Recommends' : 'Does not recommend'}
+                  </span>
+                )}
+              </header>
+              {review.title && <h3>{review.title}</h3>}
+              {review.text && <p>{review.text}</p>}
+            </article>
+          ))}
+        </div>
+        <Pager page={reviewList.page} totalPages={reviewList.totalPages} onPage={setReviewPage} />
+
         {isCustomer && (
           <form className="shop-review-form" onSubmit={submitReview}>
             <div className="shop-review-form__heading">
-              <h3>{ownReview ? 'Your review' : 'Share your thoughts'}</h3>
-              {ownReview && <span className="badge badge--ok">Your review</span>}
+              <h3>{ownReview ? 'Edit your review' : 'Write a review'}</h3>
             </div>
             {reviewError && <Alert tone="error">{reviewError}</Alert>}
             {reviewMessage && <Alert tone="success">{reviewMessage}</Alert>}
@@ -432,29 +450,6 @@ export default function ProductDetailPage() {
           </p>
         )}
         {user && !isCustomer && <p className="shop-muted">Customer accounts can submit product reviews.</p>}
-
-        {reviewsState.error && <Alert tone="error">{reviewsState.error}</Alert>}
-        {!reviewsState.error && !reviewsState.loading && reviewList.items.length === 0 && (
-          <div className="empty"><strong>No reviews yet</strong>Be the first to share what you think.</div>
-        )}
-        <div className="shop-review-list" aria-busy={reviewsState.loading}>
-          {reviewList.items.map((review) => (
-            <article className="shop-review" key={review.id}>
-              <header>
-                <strong>{review.customerName}</strong>
-                <Rating value={review.rating} />
-                {review.recommended != null && (
-                  <span className={`badge ${review.recommended ? 'badge--ok' : 'badge--off'}`}>
-                    {review.recommended ? 'Recommends' : 'Does not recommend'}
-                  </span>
-                )}
-              </header>
-              {review.title && <h3>{review.title}</h3>}
-              {review.text && <p>{review.text}</p>}
-            </article>
-          ))}
-        </div>
-        <Pager page={reviewList.page} totalPages={reviewList.totalPages} onPage={setReviewPage} />
       </section>
       <p><Link className="btn btn--ghost btn--small" to="/shop">Continue browsing</Link></p>
     </article>

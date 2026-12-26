@@ -26,6 +26,7 @@ export default function AddressesPage() {
   const [editingId, setEditingId] = useState(null)
   const [busy, setBusy] = useState(false)
   const [busyId, setBusyId] = useState(null)
+  const [confirmId, setConfirmId] = useState(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -90,6 +91,7 @@ export default function AddressesPage() {
     setMessage('')
     try {
       await action(id)
+      setConfirmId(null)
       setMessage(successMessage)
       reload()
     } catch (requestError) {
@@ -137,10 +139,17 @@ export default function AddressesPage() {
                   </Button>
                 )}
                 <Button small variant="quiet" onClick={() => edit(address)}>Edit</Button>
-                <Button small variant="danger" loading={busyId === address.id}
-                  onClick={() => runAction(address.id, addressApi.remove, 'Address removed.')}>
-                  Remove
-                </Button>
+                {confirmId === address.id ? (
+                  <>
+                    <Button small variant="danger" loading={busyId === address.id}
+                      onClick={() => runAction(address.id, addressApi.remove, 'Address removed.')}>
+                      Confirm remove
+                    </Button>
+                    <Button small variant="ghost" onClick={() => setConfirmId(null)}>Cancel</Button>
+                  </>
+                ) : (
+                  <Button small variant="ghost" onClick={() => setConfirmId(address.id)}>Remove</Button>
+                )}
               </div>
             </article>
           ))}

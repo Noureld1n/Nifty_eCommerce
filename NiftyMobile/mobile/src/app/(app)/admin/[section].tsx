@@ -1,5 +1,4 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Text } from 'react-native';
 import { RequireRole } from '../../../auth/RouteGuards';
 import { useScreenTitle } from '../../../components/AppShell';
 import {
@@ -14,7 +13,7 @@ import { AdminOrders } from '../../../components/admin/AdminOrders';
 import { AdminOverview } from '../../../components/admin/AdminOverview';
 import { AdminProcurement } from '../../../components/admin/AdminProcurement';
 import { AdminPromotions } from '../../../components/admin/AdminPromotions';
-import { Card } from '../../../components/ui';
+import { EmptyState } from '../../../components/ui';
 
 const SECTIONS = {
   analytics: AdminOverview,
@@ -46,8 +45,9 @@ export default function AdminSectionScreen() {
 function NotFoundSection() {
   useScreenTitle('Admin');
   return (
-    <Card>
-      <Text>That admin section does not exist.</Text>
-    </Card>
+    <EmptyState
+      title="Page not found"
+      description="That admin section does not exist."
+    />
   );
 }

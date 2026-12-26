@@ -151,11 +151,10 @@ export default function AdminPromotionsPage() {
                   <small className="admin-muted">{promotion.discountType === 'PERCENTAGE'
                     ? `${promotion.discountValue}% off`
                     : `${money(promotion.discountValue)} off`}
-                    {' · '}{promotion.currentlyEffective ? 'Currently effective' : promotion.active ? 'Scheduled / expired' : 'Inactive'}
                   </small>
                 </div>
                 <span className={`badge ${promotion.currentlyEffective ? 'badge--ok' : promotion.active ? '' : 'badge--off'}`}>
-                  {promotion.currentlyEffective ? 'Effective' : promotion.active ? 'Active' : 'Inactive'}
+                  {promotion.currentlyEffective ? 'Running now' : promotion.active ? 'Scheduled or ended' : 'Inactive'}
                 </span>
               </div>
               {promotion.description && <p>{promotion.description}</p>}

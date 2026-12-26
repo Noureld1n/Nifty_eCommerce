@@ -5,9 +5,10 @@ import { wishlistApi } from '../../api/customerCommerceApi'
 import { useAuth } from '../../auth/useAuth'
 import { Alert, Button, Field, Pager } from '../../components/ui'
 import HeartIcon from '../../components/HeartIcon'
+import Logo from '../../components/Logo'
 import { useFetch } from '../../hooks/useFetch'
 import { useTitle } from '../../hooks/useTitle'
-import { normalizePage } from '../../lib/format'
+import { enumLabel, normalizePage } from '../../lib/format'
 import './ShopPage.css'
 
 const TYPES = [
@@ -54,25 +55,17 @@ function money(value) {
 }
 
 function OfferCards({ promotions, error, loading }) {
+  if (!error && !loading && promotions.length === 0) return null
   return (
     <section className="shop-offers" id="offers" aria-labelledby="offers-title">
-      <div className="shop-offers__heading">
-        <div>
-          <span className="shop-kicker">A little something extra</span>
-          <h2 id="offers-title">Current offers</h2>
-        </div>
-        <span className="shop-offers__spark" aria-hidden="true">✳</span>
-      </div>
+      <h2 id="offers-title">Current offers</h2>
       {error && <Alert tone="error">{error}</Alert>}
-      {!error && loading && <p className="shop-muted">Finding current offers…</p>}
-      {!error && !loading && promotions.length === 0 && (
-        <p className="shop-muted">No active offers right now. Check back soon.</p>
-      )}
+      {!error && loading && <p className="shop-muted">Loading offers…</p>}
       {promotions.length > 0 && (
         <div className="shop-offers__grid">
           {promotions.slice(0, 3).map((promotion) => (
             <article className="shop-offer" key={promotion.id}>
-              <span className="shop-offer__tag">
+              <span className="shop-offer__amount">
                 {promotion.discountType === 'PERCENTAGE'
                   ? `${Number(promotion.discountValue)}% off`
                   : `${money(promotion.discountValue)} off`}
@@ -96,14 +89,15 @@ function ProductCard({ product, isCustomer, isWishlisted, wishlistBusy, onToggle
   const image = productImage(product)
   const variant = priceFor(product)
   const onSale = variant && Number(variant.currentPrice) < Number(variant.regularPrice)
+  const percentOff = onSale ? Math.max(1, Math.round((1 - variant.currentPrice / variant.regularPrice) * 100)) : 0
   return (
     <article className="shop-card">
       <div className="shop-card__visual">
         <Link to={`/shop/products/${product.id}`} className="shop-card__image" aria-label={`View ${product.name}`}>
           {image
             ? <img src={image.imageUrl} alt={image.altText || product.name} loading="lazy" />
-            : <span className="shop-card__placeholder" aria-hidden="true"><span>Nifty</span></span>}
-          {onSale && <span className="shop-card__sale">Offer</span>}
+            : <span className="shop-card__placeholder" aria-hidden="true"><Logo size={88} speed="paused" /></span>}
+          {onSale && <span className="shop-card__sale">{percentOff}% off</span>}
         </Link>
         {isCustomer && (
           <button
@@ -120,9 +114,9 @@ function ProductCard({ product, isCustomer, isWishlisted, wishlistBusy, onToggle
       </div>
       <div className="shop-card__body">
         <div className="shop-card__meta">
-          <span>{product.categoryName || product.type?.toLowerCase()}</span>
+          <span>{product.categoryName || enumLabel(product.type)}</span>
           {variant?.stockQuantity > 0 && variant.stockQuantity <= 5 && (
-            <span className="shop-card__limited">Only a few left</span>
+            <span className="shop-card__limited">Only {variant.stockQuantity} left</span>
           )}
         </div>
         <h3><Link to={`/shop/products/${product.id}`}>{product.name}</Link></h3>
@@ -226,16 +220,15 @@ export default function ShopPage() {
     <>
       <section className="shop-hero">
         <div className="shop-hero__copy">
-          <span className="shop-kicker">Welcome to Nifty</span>
-          <h1>Find your new<br /><em>everyday favorite.</em></h1>
-          <p>Thoughtful pieces for your wardrobe, your routine, and everything in between.</p>
-          <a className="btn btn--primary" href="#collection">Explore the collection</a>
+          <h1>Everyday clothes, accessories and skincare</h1>
+          <p>Browse by category, save what you like to your wishlist, and see offer prices before you order.</p>
+          <a className="btn btn--primary" href="#collection">Shop all products</a>
         </div>
         <div className="shop-hero__art" aria-hidden="true">
-          <span className="shop-hero__orb shop-hero__orb--leaf" />
-          <span className="shop-hero__orb shop-hero__orb--sky" />
-          <span className="shop-hero__art-mark"><span>N</span></span>
-          <span className="shop-hero__caption">A brighter kind<br />of everyday</span>
+          <svg className="shop-hero__track" viewBox="-300 -300 600 600">
+            {[125, 170, 215, 260].map((r, lane) => <circle key={r} r={r} strokeDasharray={lane % 2 ? '3 15' : undefined} />)}
+          </svg>
+          <Logo size={208} />
         </div>
       </section>
 
@@ -243,12 +236,9 @@ export default function ShopPage() {
 
       <section className="shop-collection" id="collection" aria-labelledby="collection-title">
         <div className="shop-collection__heading">
-          <div>
-            <span className="shop-kicker">Made for your rhythm</span>
-            <h2 id="collection-title">Explore the collection</h2>
-          </div>
+          <h2 id="collection-title">All products</h2>
           <span className="shop-collection__count">
-            {products.total} {products.total === 1 ? 'piece' : 'pieces'}
+            {products.total} {products.total === 1 ? 'product' : 'products'}
           </span>
         </div>
 
@@ -299,8 +289,8 @@ export default function ShopPage() {
         </div>
         {!productsState.loading && !productsState.error && visibleProducts.length === 0 && (
           <div className="empty">
-            <strong>{search ? 'No matching pieces' : 'Nothing here just yet'}</strong>
-            {search ? 'Try a different search.' : 'Try another category or check back soon.'}
+            <strong>{search ? 'No matches on this page' : 'No products here yet'}</strong>
+            {search ? 'Search covers this page only. Try another word, page or category.' : 'Try another category or product type.'}
           </div>
         )}
         <Pager page={products.page} totalPages={products.totalPages} onPage={setPage} />
