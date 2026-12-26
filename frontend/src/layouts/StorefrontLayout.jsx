@@ -15,7 +15,7 @@ export default function StorefrontLayout() {
       <footer className="store__footer">
         <div className="store__footer-wrap">
           <Logo size={28} wordmark speed="paused" />
-          <span>Thoughtful finds for everyday life.</span>
+          <span>Clothes, accessories and skincare, priced in EGP</span>
         </div>
       </footer>
     </div>

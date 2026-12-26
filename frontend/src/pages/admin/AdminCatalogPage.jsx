@@ -3,7 +3,7 @@ import { adminCatalogApi } from '../../api/adminCommerceApi'
 import { Alert, Button, Field, Pager } from '../../components/ui'
 import { useFetch } from '../../hooks/useFetch'
 import { useTitle } from '../../hooks/useTitle'
-import { normalizePage } from '../../lib/format'
+import { enumLabel, normalizePage } from '../../lib/format'
 import './AdminCommerce.css'
 
 const TYPES = ['CLOTHING', 'ACCESSORY', 'SKINCARE']
@@ -321,7 +321,7 @@ export default function AdminCatalogPage() {
 
   return (
     <>
-      <div className="page-head"><div className="page-head__text"><h1>Catalog management</h1><p>Manage categories, products, variants, and catalog images.</p></div></div>
+      <div className="page-head"><div className="page-head__text"><h1>Catalog</h1><p>Manage categories, products, variants, and catalog images.</p></div></div>
       {error && <Alert tone="error">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
       {categoryState.error && <Alert tone="error">Categories could not be loaded: {categoryState.error}</Alert>}
@@ -384,7 +384,7 @@ export default function AdminCatalogPage() {
             <label className="admin-select"><span>Type</span>
               <select value={typeFilter} onChange={(event) => { setPage(0); setTypeFilter(event.target.value) }}>
                 <option value="">All types</option>
-                {TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                {TYPES.map((type) => <option key={type} value={type}>{enumLabel(type)}</option>)}
               </select>
             </label>
             <label className="admin-select"><span>Status</span>
@@ -399,7 +399,7 @@ export default function AdminCatalogPage() {
               <article className="admin-product-row" key={product.id}>
                 <div className="admin-product-row__main">
                   <button className="admin-product-title" type="button" onClick={() => { editProduct(product); setSelectedImageVariant('') }}>{product.name}</button>
-                  <span className="admin-product-row__meta">{product.type} · {product.categoryName || 'Uncategorized'} · {money(product.basePrice)} · {product.variants?.length ?? 0} variants</span>
+                  <span className="admin-product-row__meta">{enumLabel(product.type)} · {product.categoryName || 'Uncategorized'} · {money(product.basePrice)} · {product.variants?.length ?? 0} variants</span>
                 </div>
                 <div className="admin-product-row__controls">
                   <span className={`badge ${product.active ? 'badge--ok' : 'badge--off'}`}>{product.active ? 'Active' : 'Inactive'}</span>
@@ -426,7 +426,7 @@ export default function AdminCatalogPage() {
               <div className="admin-form__row">
                 <label className="field"><span>Product type</span>
                   <select disabled={Boolean(editingProduct)} value={productForm.type} onChange={(event) => setProductForm({ ...EMPTY_PRODUCT, type: event.target.value })}>
-                    {TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                    {TYPES.map((type) => <option key={type} value={type}>{enumLabel(type)}</option>)}
                   </select>
                 </label>
                 <label className="field"><span>Category</span>

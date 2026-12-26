@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { adminAnalyticsApi } from '../../api/adminCommerceApi'
 import { Alert } from '../../components/ui'
 import { useFetch } from '../../hooks/useFetch'
 import { useTitle } from '../../hooks/useTitle'
+import { enumLabel } from '../../lib/format'
 import './AdminAnalyticsPage.css'
 
 const money = (value) => new Intl.NumberFormat(undefined, {
@@ -13,9 +14,11 @@ const money = (value) => new Intl.NumberFormat(undefined, {
 
 const number = (value) => new Intl.NumberFormat().format(Number(value ?? 0))
 
-function Metric({ label, value, note, tone = 'leaf' }) {
+const compactNumber = (value) => new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+
+function Metric({ label, value, note }) {
   return (
-    <article className={`analytics-metric analytics-metric--${tone}`}>
+    <article className="analytics-metric">
       <span>{label}</span>
       <strong>{value}</strong>
       {note && <small>{note}</small>}
@@ -59,9 +62,17 @@ function periodWindowLabel(points, range) {
 }
 
 function FinanceChart({ points, range }) {
-  const width = 780
-  const height = 270
-  const pad = { top: 24, right: 24, bottom: 42, left: 74 }
+  // Drawn at the container's real width so the axis labels stay readable on a phone.
+  const container = useRef(null)
+  const [width, setWidth] = useState(780)
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width) || 780))
+    observer.observe(container.current)
+    return () => observer.disconnect()
+  }, [])
+  const narrow = width < 560
+  const height = narrow ? 240 : 320
+  const pad = { top: 16, right: 20, bottom: 36, left: 48 }
   const plotWidth = width - pad.left - pad.right
   const plotHeight = height - pad.top - pad.bottom
   const maximum = Math.max(1, ...points.flatMap((point) => [Number(point.sales), Number(point.procurementCost)]))
@@ -69,19 +80,20 @@ function FinanceChart({ points, range }) {
   const y = (value) => pad.top + plotHeight - (Number(value) / maximum) * plotHeight
   const salesPoints = points.map((point, index) => `${x(index)},${y(point.sales)}`).join(' ')
   const costPoints = points.map((point, index) => `${x(index)},${y(point.procurementCost)}`).join(' ')
-  const labelInterval = range === 'DAY' ? 4 : range === 'MONTH' ? 5 : 2
+  const labelInterval = (range === 'DAY' ? 4 : range === 'MONTH' ? 5 : 2) * (narrow ? 2 : 1)
+  const last = points.length - 1
   const rangeLabel = range === 'DAY' ? 'the past 24 hours' : range === 'MONTH' ? 'the past 30 days' : 'the past 12 months'
 
   return (
-    <div className="analytics-chart" role="img" aria-label={`Paid sales and procurement spend in Egyptian pounds for ${rangeLabel}`}>
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+    <div ref={container} className="analytics-chart" role="img" aria-label={`Paid sales and procurement spend in Egyptian pounds for ${rangeLabel}`}>
+      <svg viewBox={`0 0 ${width} ${height}`}>
         {[0, 0.25, 0.5, 0.75, 1].map((step) => {
           const value = maximum * step
           const lineY = y(value)
           return (
             <g key={step}>
               <line x1={pad.left} x2={width - pad.right} y1={lineY} y2={lineY} className="analytics-chart__grid" />
-              <text x={pad.left - 10} y={lineY + 4} textAnchor="end" className="analytics-chart__axis">{money(value)}</text>
+              <text x={pad.left - 10} y={lineY + 4} textAnchor="end" className="analytics-chart__axis">{compactNumber(value)}</text>
             </g>
           )
         })}
@@ -89,13 +101,13 @@ function FinanceChart({ points, range }) {
         <polyline points={costPoints} className="analytics-chart__line analytics-chart__line--cost" />
         {points.map((point, index) => (
           <g key={point.period}>
-            <circle cx={x(index)} cy={y(point.sales)} r="4" className="analytics-chart__dot analytics-chart__dot--sales">
+            <circle cx={x(index)} cy={y(point.sales)} r={narrow ? 3 : 4} className="analytics-chart__dot analytics-chart__dot--sales">
               <title>{periodLabel(point.period, range)}: paid sales {money(point.sales)}</title>
             </circle>
-            <circle cx={x(index)} cy={y(point.procurementCost)} r="4" className="analytics-chart__dot analytics-chart__dot--cost">
+            <circle cx={x(index)} cy={y(point.procurementCost)} r={narrow ? 3 : 4} className="analytics-chart__dot analytics-chart__dot--cost">
               <title>{periodLabel(point.period, range)}: procurement {money(point.procurementCost)}</title>
             </circle>
-            {(index % labelInterval === 0 || index === points.length - 1) && (
+            {(index === last || (index % labelInterval === 0 && last - index >= labelInterval)) && (
               <text x={x(index)} y={height - 13} textAnchor="middle" className="analytics-chart__axis">
                 {periodLabel(point.period, range)}
               </text>
@@ -109,16 +121,8 @@ function FinanceChart({ points, range }) {
 
 function ProviderChart({ providers }) {
   const maximum = Math.max(1, ...providers.map((provider) => provider.sellableUnits))
-  const highest = providers[0]
   return (
     <div className="analytics-provider-list">
-      {highest && highest.sellableUnits > 0 && (
-        <div className="analytics-provider-highlight">
-          <span className="analytics-provider-highlight__icon" aria-hidden="true">✦</span>
-          <div><small>Most sellable stock</small><strong>{highest.providerName}</strong></div>
-          <b>{number(highest.sellableUnits)} units</b>
-        </div>
-      )}
       {providers.map((provider) => (
         <article className="analytics-provider" key={provider.providerId}>
           <div className="analytics-provider__heading">
@@ -141,20 +145,12 @@ function ProviderChart({ providers }) {
 
 function ProviderSalesChart({ providers }) {
   const maximum = Math.max(1, ...providers.map((provider) => provider.unitsSold))
-  const highest = providers[0]
 
   return (
     <div className="analytics-provider-sales" aria-label="Providers ranked by total completed units sold across their products">
-      {highest && (
-        <div className="analytics-provider-highlight">
-          <span className="analytics-provider-highlight__icon" aria-hidden="true">✦</span>
-          <div><small>Top-selling provider</small><strong>{highest.providerName}</strong></div>
-          <b>{number(highest.unitsSold)} sold</b>
-        </div>
-      )}
       {providers.map((provider, index) => (
         <article className="analytics-provider-sale" key={provider.providerName}>
-          <span className="analytics-provider-sale__rank">{String(index + 1).padStart(2, '0')}</span>
+          <span className="analytics-provider-sale__rank">{index + 1}</span>
           <div className="analytics-provider-sale__details">
             <div className="analytics-provider-sale__heading">
               <strong>{provider.providerName}</strong>
@@ -182,7 +178,7 @@ function InventoryChart({ items }) {
     <div className="analytics-inventory-list">
       {items.map((item) => (
         <div className="analytics-inventory" key={item.productType}>
-          <div><strong>{item.productType.toLowerCase()}</strong><span>{number(item.units)} units · {money(item.retailValue)}</span></div>
+          <div><strong>{enumLabel(item.productType)}</strong><span>{number(item.units)} units · {money(item.retailValue)}</span></div>
           <div className="analytics-inventory__track"><span style={{ width: `${(item.units / maxUnits) * 100}%` }} /></div>
         </div>
       ))}
@@ -197,7 +193,7 @@ function OrderStatusChart({ statuses }) {
     <div className="analytics-status-list">
       {statuses.map((status) => (
         <div className="analytics-status" key={status.status}>
-          <span>{status.status}</span><div className="analytics-status__track"><i style={{ width: `${(status.count / maximum) * 100}%` }} /></div><b>{number(status.count)}</b>
+          <span>{enumLabel(status.status)}</span><div className="analytics-status__track"><i style={{ width: `${(status.count / maximum) * 100}%` }} /></div><b>{number(status.count)}</b>
         </div>
       ))}
       {statuses.length === 0 && <p className="analytics-empty">Orders will appear here as customers check out.</p>}
@@ -221,33 +217,30 @@ export default function AdminAnalyticsPage() {
 
   return (
     <div className="analytics-page">
-      <header className="analytics-hero">
-        <div>
-          <span className="analytics-kicker">Nifty · Admin intelligence</span>
+      <div className="page-head">
+        <div className="page-head__text">
           <h1>Business overview</h1>
-          <p>Sales, purchasing, inventory, and supplier performance in one place.</p>
+          <p>Sales, purchasing, inventory and supplier performance.</p>
         </div>
-        <div className="analytics-hero__stamp"><span>LIVE</span><strong>Store pulse</strong><small>Updated just now</small></div>
-      </header>
+      </div>
 
       {state.error && <Alert tone="error">{state.error}</Alert>}
       {!dashboard && state.error && <p className="analytics-empty">The overview could not be loaded.</p>}
       {dashboard && <>
         <section className="analytics-metrics" aria-label="Key business metrics">
-          <Metric label="Paid sales" value={money(summary.salesRevenue)} note={`${number(summary.paidOrders)} paid orders`} tone="leaf" />
-          <Metric label="Procurement spend" value={money(summary.procurementSpend)} note="All recorded receipts" tone="blue" />
-          <Metric label="Estimated gross profit" value={money(summary.grossProfit)} note={`${money(summary.costOfGoodsSold)} estimated cost of goods sold`} tone="ink" />
-          <Metric label="Sellable inventory" value={number(summary.inventoryUnits)} note={`${money(summary.inventoryRetailValue)} potential retail value`} tone="mint" />
+          <Metric label="Paid sales" value={money(summary.salesRevenue)} note={`${number(summary.paidOrders)} paid orders`} />
+          <Metric label="Procurement spend" value={money(summary.procurementSpend)} note="All recorded receipts" />
+          <Metric label="Estimated gross profit" value={money(summary.grossProfit)} note={`${money(summary.costOfGoodsSold)} estimated cost of goods sold`} />
+          <Metric label="Sellable inventory" value={number(summary.inventoryUnits)} note={`${money(summary.inventoryRetailValue)} potential retail value`} />
         </section>
 
         <section className="analytics-section analytics-finance">
           <div className="analytics-section__head">
             <div>
-              <span className="analytics-kicker">Money flow</span>
               <h2>Sales & purchasing</h2>
               <p>
                 {salesRange === 'DAY' ? '24 hours, hour by hour' : salesRange === 'MONTH' ? '30 days, day by day' : '12 months, month by month'}
-                {dashboard.salesOffset === 0 ? ' · Current period' : ` · ${periodWindowLabel(dashboard.salesAndPurchasing, dashboard.salesRange)}`}
+                {dashboard.salesOffset === 0 ? ', in EGP' : `, in EGP, ${periodWindowLabel(dashboard.salesAndPurchasing, dashboard.salesRange)}`}
               </p>
             </div>
             <div className="analytics-finance__controls">
@@ -302,15 +295,15 @@ export default function AdminAnalyticsPage() {
         <div className="analytics-grid">
           <section className="analytics-section">
             <div className="analytics-section__head">
-              <div><span className="analytics-kicker">Supplier performance</span><h2>Sellable stock by provider</h2><p>Available units and their purchase cost basis.</p></div>
+              <div><h2>Sellable stock by provider</h2><p>Available units and their purchase cost basis.</p></div>
             </div>
             <ProviderChart providers={dashboard.providers} />
-            <p className="analytics-note">Supplier stock is estimated from FIFO receipt lots and capped at current variant stock; units without receipt history are not attributed to a provider.</p>
+            <p className="analytics-note">Estimated by selling the oldest received stock first. Units without a stock receipt are not counted for any provider.</p>
           </section>
 
           <section className="analytics-section">
             <div className="analytics-section__head">
-              <div><span className="analytics-kicker">What can sell now</span><h2>Inventory mix</h2><p>Active stock by product family.</p></div>
+              <div><h2>Inventory mix</h2><p>Active stock by product family.</p></div>
             </div>
             <InventoryChart items={dashboard.inventoryByType} />
             <div className="analytics-inventory-summary">
@@ -323,29 +316,29 @@ export default function AdminAnalyticsPage() {
 
         <section className="analytics-section">
           <div className="analytics-section__head">
-            <div><span className="analytics-kicker">Supplier performance</span><h2>Best-selling providers</h2><p>Ranked by total units sold across each provider’s products, attributed by receipt-lot FIFO.</p></div>
+            <div><h2>Best-selling providers</h2><p>Ranked by units sold across each provider’s products.</p></div>
           </div>
           <ProviderSalesChart providers={dashboard.providerSales} />
         </section>
 
         <div className="analytics-grid analytics-grid--bottom">
           <section className="analytics-section">
-            <div className="analytics-section__head"><div><span className="analytics-kicker">Fulfillment</span><h2>Order flow</h2><p>{number(summary.totalOrders)} orders across every status.</p></div></div>
+            <div className="analytics-section__head"><div><h2>Order flow</h2><p>{number(summary.totalOrders)} orders across every status.</p></div></div>
             <OrderStatusChart statuses={dashboard.ordersByStatus} />
           </section>
           <section className="analytics-section">
-            <div className="analytics-section__head"><div><span className="analytics-kicker">Customer demand</span><h2>Best sellers</h2><p>Ranked by paid sales revenue.</p></div></div>
+            <div className="analytics-section__head"><div><h2>Best sellers</h2><p>Ranked by paid sales revenue.</p></div></div>
             {dashboard.topProducts.length > 0 ? (
               <ol className="analytics-best-sellers">
                 {dashboard.topProducts.map((item, index) => (
-                  <li key={item.productName}><span>{String(index + 1).padStart(2, '0')}</span><strong>{item.productName}</strong><small>{number(item.unitsSold)} sold</small><b>{money(item.salesRevenue)}</b></li>
+                  <li key={item.productName}><span>{index + 1}</span><strong>{item.productName}</strong><small>{number(item.unitsSold)} sold</small><b>{money(item.salesRevenue)}</b></li>
                 ))}
               </ol>
             ) : <p className="analytics-empty">Paid sales will appear here after the first completed customer payment.</p>}
           </section>
         </div>
         <footer className="analytics-disclaimer">
-          <span>ℹ</span><p>Revenue includes completed payments only. Gross profit and stock cost are estimates based on recorded procurement costs; prices and stock totals are shown in EGP.</p>
+          <p>Revenue includes completed payments only. Gross profit and stock cost are estimates based on recorded procurement costs; prices and stock totals are shown in EGP.</p>
         </footer>
       </>}
     </div>
