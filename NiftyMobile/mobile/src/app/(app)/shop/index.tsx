@@ -1,5 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  ReduceMotion,
+  SlideInLeft,
+  SlideInRight,
+} from 'react-native-reanimated';
 import { useSession } from '../../../auth/useSession';
 import type { Category, Product, Promotion, WishlistItem } from '../../../api/commerceTypes';
 import { catalogApi } from '../../../api/catalogApi';
@@ -27,6 +33,14 @@ const TYPES = [
   { value: 'ACCESSORY', label: 'Accessories' },
   { value: 'SKINCARE', label: 'Skincare' },
 ];
+
+const EASE = Easing.out(Easing.cubic);
+const ENTER_NEXT = SlideInRight.duration(320)
+  .easing(EASE)
+  .reduceMotion(ReduceMotion.System);
+const ENTER_PREVIOUS = SlideInLeft.duration(320)
+  .easing(EASE)
+  .reduceMotion(ReduceMotion.System);
 
 function orderedCategories(categories: Category[]) {
   const children = new Map<number | null, Category[]>();
@@ -80,6 +94,8 @@ export default function ShopScreen() {
   const [type, setType] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
+  // Undefined until Next or Previous is pressed, so filters don't slide.
+  const [entering, setEntering] = useState<typeof ENTER_NEXT | typeof ENTER_PREVIOUS>();
   const [wishlistBusyId, setWishlistBusyId] = useState<number | null>(null);
   const [wishlistError, setWishlistError] = useState('');
   const [wishlistOverrides, setWishlistOverrides] = useState<
@@ -158,11 +174,18 @@ export default function ShopScreen() {
   function updateCategory(value: string) {
     setCategoryId(value);
     setPage(0);
+    setEntering(undefined);
   }
 
   function updateType(value: string) {
     setType(value);
     setPage(0);
+    setEntering(undefined);
+  }
+
+  function changePage(nextPage: number) {
+    setEntering(nextPage > productPage.page ? ENTER_NEXT : ENTER_PREVIOUS);
+    setPage(nextPage);
   }
 
   return (
@@ -255,7 +278,10 @@ export default function ShopScreen() {
           />
         ) : null}
 
-        <View
+        <Animated.View
+          // A new key per loaded page, so the incoming products slide in.
+          key={productPage.page}
+          entering={entering}
           accessibilityState={{ busy: productsState.loading }}
           style={[styles.productGrid, productsState.loading && styles.refreshing]}
         >
@@ -279,12 +305,11 @@ export default function ShopScreen() {
               </View>
             );
           })}
-        </View>
+        </Animated.View>
         <Pagination
-          scrollsToTop
           page={productPage.page}
           totalPages={productPage.totalPages}
-          onChange={setPage}
+          onChange={changePage}
         />
       </View>
     </>

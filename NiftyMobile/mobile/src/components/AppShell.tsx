@@ -9,6 +9,8 @@ import {
   type PropsWithChildren,
 } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -288,6 +290,13 @@ export function AppShell({ children }: PropsWithChildren) {
             ) : null}
           </Animated.View>
 
+          {/* Android only: iOS uses automaticallyAdjustKeyboardInsets below, and
+              both together would leave the space twice. */}
+          <KeyboardAvoidingView
+            behavior="padding"
+            enabled={Platform.OS === 'android'}
+            style={styles.pageEntrance}
+          >
           <Animated.View entering={ENTER_PAGE} style={styles.pageEntrance}>
           <GestureDetector gesture={pageGesture}>
             <View style={styles.stageClip} onLayout={onStageLayout}>
@@ -299,6 +308,7 @@ export function AppShell({ children }: PropsWithChildren) {
                   style={styles.scroll}
                   contentContainerStyle={styles.content}
                   keyboardShouldPersistTaps="handled"
+                  automaticallyAdjustKeyboardInsets
                 >
                   {notice ? (
                     <Alert tone="info" onDismiss={() => setNotice('')}>
@@ -316,6 +326,7 @@ export function AppShell({ children }: PropsWithChildren) {
             </View>
           </GestureDetector>
           </Animated.View>
+          </KeyboardAvoidingView>
 
           <Animated.View entering={ENTER_NAV}>
             <RoleNavigation role={role} onNavigate={navigateToTab} />
