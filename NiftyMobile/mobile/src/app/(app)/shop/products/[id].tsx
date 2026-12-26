@@ -8,9 +8,10 @@ import {
   reviewApi,
   wishlistApi,
 } from '../../../../api/customerCommerceApi';
-import type { ProductReview, ProductVariant } from '../../../../api/commerceTypes';
+import type { ProductReview } from '../../../../api/commerceTypes';
 import { useScreenTitle } from '../../../../components/AppShell';
 import { Pagination } from '../../../../components/Pagination';
+import { ProductImage } from '../../../../components/ProductImage';
 import { SelectField } from '../../../../components/SelectField';
 import {
   Alert,
@@ -18,11 +19,18 @@ import {
   Card,
   EmptyState,
   ErrorState,
-  PageTitle,
+  SectionTitle,
+  LoadingState,
   TextField,
+  TextLink,
 } from '../../../../components/ui';
 import { useApiResource } from '../../../../hooks/useApiResource';
-import { formatMoney, normalizePage, prettyStatus } from '../../../../lib/commerce';
+import {
+  formatMoney,
+  normalizePage,
+  prettyStatus,
+  variantLabel,
+} from '../../../../lib/commerce';
 import { useAppTheme } from '../../../../ThemeProvider';
 
 type ReviewDraft = {
@@ -39,17 +47,8 @@ const EMPTY_REVIEW: ReviewDraft = {
   recommended: '',
 };
 
-function variantDescription(variant: ProductVariant) {
-  const details = [
-    variant.size,
-    variant.color,
-    variant.material,
-    variant.sizeLabel,
-    variant.volumeMl ? `${variant.volumeMl} ml` : null,
-    variant.formulation,
-    variant.additionalDescription,
-  ].filter(Boolean);
-  return details.length ? details.join(' · ') : 'Standard';
+function reviewCount(count: number) {
+  return `${count} ${count === 1 ? 'review' : 'reviews'}`;
 }
 
 function reviewDraft(review?: ProductReview): ReviewDraft {
@@ -79,7 +78,9 @@ export default function ProductDetailScreen() {
   );
   const [selectedImageId, setSelectedImageId] = useState<number | null>(null);
   const [reviewPage, setReviewPage] = useState(0);
-  const [wishlistOverride, setWishlistOverride] = useState<boolean | null>(null);
+  const [wishlistOverride, setWishlistOverride] = useState<boolean | null>(
+    null,
+  );
   const [wishlistBusy, setWishlistBusy] = useState(false);
   const [wishlistError, setWishlistError] = useState('');
   const [cartBusy, setCartBusy] = useState(false);
@@ -151,8 +152,7 @@ export default function ProductDetailScreen() {
   const typeDetails = Object.entries(product?.typeDetails ?? {});
   const onSale =
     selectedVariant &&
-    Number(selectedVariant.currentPrice) <
-      Number(selectedVariant.regularPrice);
+    Number(selectedVariant.currentPrice) < Number(selectedVariant.regularPrice);
   const canAddToCart =
     isCustomer &&
     Boolean(selectedVariant?.active && selectedVariant.stockQuantity > 0);
@@ -176,7 +176,9 @@ export default function ProductDetailScreen() {
       wishlistState.reload();
     } catch (error) {
       setWishlistError(
-        error instanceof Error ? error.message : 'Unable to update your wishlist.',
+        error instanceof Error
+          ? error.message
+          : 'Unable to update your wishlist.',
       );
     } finally {
       setWishlistBusy(false);
@@ -228,9 +230,7 @@ export default function ProductDetailScreen() {
         text: draft.text.trim() || null,
         rating,
         recommended:
-          draft.recommended === ''
-            ? null
-            : draft.recommended === 'true',
+          draft.recommended === '' ? null : draft.recommended === 'true',
       };
       if (ownReview) {
         await reviewApi.update(ownReview.id, body);
@@ -270,7 +270,9 @@ export default function ProductDetailScreen() {
       summaryState.reload();
     } catch (error) {
       setReviewError(
-        error instanceof Error ? error.message : 'Unable to remove your review.',
+        error instanceof Error
+          ? error.message
+          : 'Unable to remove your review.',
       );
     } finally {
       setReviewBusy(false);
@@ -279,11 +281,7 @@ export default function ProductDetailScreen() {
 
   return (
     <>
-      <Button
-        title="Back to shop"
-        variant="ghost"
-        onPress={() => router.push('/shop')}
-      />
+      <TextLink label="Back to shop" onPress={() => router.push('/shop')} />
       {productState.error ? (
         <ErrorState
           message={productState.error}
@@ -291,27 +289,17 @@ export default function ProductDetailScreen() {
         />
       ) : null}
       {productState.loading && !product ? (
-        <Card>
-          <Text style={styles.muted}>Loading product…</Text>
-        </Card>
+        <LoadingState label="Loading product" />
       ) : null}
       {product ? (
         <>
           <View style={styles.product}>
             <View style={styles.gallery}>
-              <View style={styles.mainImage}>
-                <Text style={styles.imagePlaceholder}>N</Text>
-                {selectedImage ? (
-                  <Image
-                    accessibilityLabel={
-                      selectedImage.altText || product.name
-                    }
-                    resizeMode="cover"
-                    source={{ uri: selectedImage.imageUrl }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                ) : null}
-              </View>
+              <ProductImage
+                uri={selectedImage?.imageUrl}
+                label={selectedImage?.altText || product.name}
+                style={styles.mainImage}
+              />
               {images.length > 1 ? (
                 <View style={styles.thumbnails}>
                   {images.map((image, index) => (
@@ -343,17 +331,17 @@ export default function ProductDetailScreen() {
             </View>
 
             <View style={styles.info}>
-              <Text style={styles.kicker}>
-                {product.categoryName || product.type?.toLowerCase()}
+              <Text style={styles.muted}>
+                {product.categoryName || prettyStatus(product.type)}
               </Text>
-              <PageTitle title={product.name} />
-              <Text style={styles.muted}>{prettyStatus(product.type)}</Text>
               {summaryState.error ? (
-                <Text style={styles.muted}>Reviews are unavailable right now.</Text>
+                <Text style={styles.muted}>
+                  Reviews are unavailable right now.
+                </Text>
               ) : summaryState.data?.reviewCount ? (
                 <Text style={styles.rating}>
                   ★ {Number(summaryState.data.averageRating).toFixed(1)} (
-                  {summaryState.data.reviewCount} reviews)
+                  {reviewCount(summaryState.data.reviewCount)})
                 </Text>
               ) : (
                 <Text style={styles.muted}>No reviews yet</Text>
@@ -384,13 +372,11 @@ export default function ProductDetailScreen() {
               {product.description ? (
                 <Text style={styles.description}>{product.description}</Text>
               ) : null}
-              {variants.length ? (
+              {variants.length > 1 ? (
                 <SelectField
                   label="Choose an option"
                   value={
-                    selectedVariant
-                      ? String(selectedVariant.variantItemId)
-                      : ''
+                    selectedVariant ? String(selectedVariant.variantItemId) : ''
                   }
                   onChange={(value) => {
                     setSelectedVariantId(Number(value));
@@ -398,7 +384,7 @@ export default function ProductDetailScreen() {
                   }}
                   options={variants.map((variant) => ({
                     value: String(variant.variantItemId),
-                    label: `${variantDescription(variant)}${
+                    label: `${variantLabel(variant)}${
                       variant.active
                         ? variant.stockQuantity > 0
                           ? ''
@@ -407,6 +393,10 @@ export default function ProductDetailScreen() {
                     }`,
                   }))}
                 />
+              ) : selectedVariant ? (
+                <Text style={styles.muted}>
+                  {variantLabel(selectedVariant)}
+                </Text>
               ) : null}
               {selectedVariant ? (
                 <Text
@@ -419,45 +409,35 @@ export default function ProductDetailScreen() {
                   {!selectedVariant.active
                     ? 'Currently unavailable'
                     : selectedVariant.stockQuantity > 0
-                    ? selectedVariant.stockQuantity <= 5
-                      ? `Only ${selectedVariant.stockQuantity} left`
-                      : 'In stock'
-                    : 'Out of stock'}
+                      ? selectedVariant.stockQuantity <= 5
+                        ? `Only ${selectedVariant.stockQuantity} left`
+                        : 'In stock'
+                      : 'Out of stock'}
                 </Text>
-              ) : null}
-              {typeDetails.length ? (
-                <View style={styles.facts}>
-                  {typeDetails.map(([key, value]) => (
-                    <View key={key} style={styles.fact}>
-                      <Text style={styles.factLabel}>
-                        {key
-                          .replace(/([A-Z])/g, ' $1')
-                          .replace(/^./, (letter) => letter.toUpperCase())}
-                      </Text>
-                      <Text style={styles.factValue}>
-                        {value === null ? '—' : String(value)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
               ) : null}
               {isCustomer ? (
                 <>
                   <Button
                     title={
-                      selectedVariant?.stockQuantity
-                        ? 'Add to cart'
-                        : 'Out of stock'
+                      !selectedVariant?.active
+                        ? 'Unavailable'
+                        : selectedVariant.stockQuantity > 0
+                          ? 'Add to cart'
+                          : 'Out of stock'
                     }
                     busy={cartBusy}
                     disabled={!canAddToCart}
                     onPress={() => void addToCart()}
                   />
                   <Button
-                    title={isWishlisted ? '♥ Saved to wishlist' : '♡ Save to wishlist'}
+                    title={
+                      isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'
+                    }
                     variant="secondary"
                     busy={wishlistBusy}
-                    disabled={wishlistState.loading || Boolean(wishlistState.error)}
+                    disabled={
+                      wishlistState.loading || Boolean(wishlistState.error)
+                    }
                     onPress={() => void toggleWishlist()}
                   />
                   {wishlistState.error ? (
@@ -475,30 +455,94 @@ export default function ProductDetailScreen() {
                 <Alert tone="info">
                   Customer accounts can add items and reviews.
                 </Alert>
+              ) : (
+                <Button
+                  title="Log in to add to cart"
+                  onPress={() => router.push('/login')}
+                />
+              )}
+              {typeDetails.length ? (
+                <View style={styles.facts}>
+                  {typeDetails.map(([key, value]) => (
+                    <View key={key} style={styles.fact}>
+                      <Text style={styles.factLabel}>
+                        {key
+                          .replace(
+                            /([A-Z])/g,
+                            (letter) => ` ${letter.toLowerCase()}`,
+                          )
+                          .replace(/^./, (letter) => letter.toUpperCase())}
+                      </Text>
+                      <Text style={styles.factValue}>
+                        {value === null ? '—' : String(value)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               ) : null}
             </View>
           </View>
 
           {product.details ? (
             <Card>
-              <PageTitle title="More about this piece" />
+              <SectionTitle title="Details" />
               <Text style={styles.description}>{product.details}</Text>
             </Card>
           ) : null}
 
           <View style={styles.section}>
-            <PageTitle
+            <SectionTitle
               title="Customer reviews"
               subtitle={
-                summaryState.data
-                  ? `${Number(summaryState.data.averageRating).toFixed(1)} out of 5 · ${summaryState.data.reviewCount} reviews`
+                summaryState.data?.reviewCount
+                  ? `${Number(summaryState.data.averageRating).toFixed(1)} out of 5 · ${reviewCount(summaryState.data.reviewCount)}`
                   : undefined
               }
             />
+            {reviewsState.error ? (
+              <ErrorState
+                message={reviewsState.error}
+                onRetry={reviewsState.reload}
+              />
+            ) : null}
+            {!reviewsState.loading &&
+            !reviewsState.error &&
+            publicReviews.items.length === 0 ? (
+              <EmptyState
+                title="No reviews yet"
+                description="Reviews from customers will appear here."
+              />
+            ) : null}
+            {publicReviews.items.map((review) => (
+              <Card key={review.id}>
+                <Text style={styles.reviewHeader}>
+                  {review.customerName} · {'★'.repeat(review.rating)}
+                  {'☆'.repeat(Math.max(0, 5 - review.rating))}
+                </Text>
+                {review.title ? (
+                  <Text style={styles.reviewTitle}>{review.title}</Text>
+                ) : null}
+                {review.text ? (
+                  <Text style={styles.description}>{review.text}</Text>
+                ) : null}
+                {review.recommended !== null ? (
+                  <Text style={styles.muted}>
+                    {review.recommended
+                      ? 'Recommends this product'
+                      : 'Does not recommend this product'}
+                  </Text>
+                ) : null}
+              </Card>
+            ))}
+            <Pagination
+              page={publicReviews.page}
+              totalPages={publicReviews.totalPages}
+              onChange={setReviewPage}
+            />
             {isCustomer ? (
               <Card>
-                <PageTitle
-                  title={ownReview ? 'Your review' : 'Share your thoughts'}
+                <SectionTitle
+                  title={ownReview ? 'Your review' : 'Write a review'}
                 />
                 {reviewError ? <Alert tone="error">{reviewError}</Alert> : null}
                 {reviewNotice ? (
@@ -570,6 +614,7 @@ export default function ProductDetailScreen() {
                       </Alert>
                       <Button
                         title="Confirm delete"
+                        variant="danger"
                         busy={reviewBusy}
                         onPress={() => void deleteReview()}
                       />
@@ -589,50 +634,11 @@ export default function ProductDetailScreen() {
                 ) : null}
               </Card>
             ) : !user ? (
-              <Alert tone="info">
-                Log in with a customer account to share your review.
-              </Alert>
-            ) : null}
-            {reviewsState.error ? (
-              <ErrorState
-                message={reviewsState.error}
-                onRetry={reviewsState.reload}
+              <TextLink
+                label="Log in to write a review"
+                onPress={() => router.push('/login')}
               />
             ) : null}
-            {!reviewsState.loading &&
-            !reviewsState.error &&
-            publicReviews.items.length === 0 ? (
-              <EmptyState
-                title="No reviews yet"
-                description="Be the first to share what you think."
-              />
-            ) : null}
-            {publicReviews.items.map((review) => (
-              <Card key={review.id}>
-                <Text style={styles.reviewHeader}>
-                  {review.customerName} · {'★'.repeat(review.rating)}
-                  {'☆'.repeat(Math.max(0, 5 - review.rating))}
-                </Text>
-                {review.title ? (
-                  <Text style={styles.reviewTitle}>{review.title}</Text>
-                ) : null}
-                {review.text ? (
-                  <Text style={styles.description}>{review.text}</Text>
-                ) : null}
-                {review.recommended !== null ? (
-                  <Text style={styles.muted}>
-                    {review.recommended
-                      ? 'Recommends this product'
-                      : 'Does not recommend this product'}
-                  </Text>
-                ) : null}
-              </Card>
-            ))}
-            <Pagination
-              page={publicReviews.page}
-              totalPages={publicReviews.totalPages}
-              onChange={setReviewPage}
-            />
           </View>
         </>
       ) : null}
@@ -650,16 +656,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     },
     mainImage: {
       height: 330,
-      overflow: 'hidden',
-      alignItems: 'center',
-      justifyContent: 'center',
       borderRadius: theme.radius.card,
-      backgroundColor: theme.colors.infoBackground,
-    },
-    imagePlaceholder: {
-      color: theme.colors.skyDeep,
-      fontSize: 64,
-      fontWeight: '800',
     },
     thumbnails: {
       flexDirection: 'row',
@@ -683,12 +680,6 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     },
     info: {
       gap: 12,
-    },
-    kicker: {
-      color: theme.colors.leafDeep,
-      fontSize: 12,
-      fontWeight: '700',
-      textTransform: 'uppercase',
     },
     priceRow: {
       flexDirection: 'row',
@@ -754,7 +745,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
       fontWeight: '600',
     },
     rating: {
-      color: theme.colors.leafDeep,
+      color: theme.colors.success,
       fontWeight: '700',
     },
     ratingChoices: {
@@ -763,7 +754,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
       gap: 8,
     },
     ratingChoice: {
-      minHeight: 40,
+      minHeight: 44,
       paddingHorizontal: 12,
       justifyContent: 'center',
       borderWidth: 1,
@@ -779,7 +770,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
       fontWeight: '600',
     },
     reviewHeader: {
-      color: theme.colors.leafDeep,
+      color: theme.colors.success,
       fontWeight: '700',
     },
     reviewTitle: {

@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Product, ProductVariant } from '../api/commerceTypes';
-import { formatMoney } from '../lib/commerce';
+import { formatMoney, prettyStatus } from '../lib/commerce';
 import { useAppTheme } from '../ThemeProvider';
+import { ProductImage } from './ProductImage';
 import { Button, Card } from './ui';
 
-function variantPrice(product: Product): ProductVariant | undefined {
+function cheapestVariant(product: Product): ProductVariant | undefined {
   return (product.variants ?? [])
     .filter((variant) => variant.active)
     .sort((left, right) => left.currentPrice - right.currentPrice)[0];
@@ -37,9 +38,7 @@ export function ProductCard({
 }) {
   const { theme } = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const [imageFailed, setImageFailed] = useState(false);
-  const imageUrl = mainImage(product);
-  const price = variantPrice(product);
+  const price = cheapestVariant(product);
   const onSale =
     price && Number(price.currentPrice) < Number(price.regularPrice);
 
@@ -51,28 +50,23 @@ export function ProductCard({
         onPress={() => router.push(`/shop/products/${product.id}`)}
         style={styles.imageWrap}
       >
-        {imageUrl && !imageFailed ? (
-          <Image
-            accessibilityLabel={product.name}
-            onError={() => setImageFailed(true)}
-            resizeMode="cover"
-            source={{ uri: imageUrl }}
-            style={styles.image}
-          />
-        ) : (
-          <View style={styles.imageFallback}>
-            <Text style={styles.fallbackText}>N</Text>
-          </View>
-        )}
+        <ProductImage
+          uri={mainImage(product)}
+          label={product.name}
+          style={styles.image}
+        />
         {onSale ? (
           <View style={styles.saleBadge}>
-            <Text style={styles.saleText}>Offer</Text>
+            <Text style={styles.saleText}>
+              {Math.round((1 - price.currentPrice / price.regularPrice) * 100)}%
+              off
+            </Text>
           </View>
         ) : null}
       </Pressable>
       <View style={styles.info}>
         <Text style={styles.category}>
-          {product.categoryName || product.type?.toLowerCase()}
+          {product.categoryName || prettyStatus(product.type)}
         </Text>
         <Text style={styles.name} numberOfLines={2}>
           {product.name}
@@ -91,12 +85,21 @@ export function ProductCard({
         ) : (
           <Text style={styles.muted}>Price unavailable</Text>
         )}
-        {price && price.stockQuantity > 0 && price.stockQuantity <= 5 ? (
-          <Text style={styles.lowStock}>Only a few left</Text>
+        {price && price.stockQuantity <= 5 ? (
+          <Text style={styles.lowStock}>
+            {price.stockQuantity > 0
+              ? `Only ${price.stockQuantity} left`
+              : 'Out of stock'}
+          </Text>
         ) : null}
         {isCustomer ? (
           <Button
-            title={wishlisted ? '♥ Saved' : '♡ Save'}
+            title={wishlisted ? 'Saved' : 'Save'}
+            accessibilityLabel={
+              wishlisted
+                ? `Remove ${product.name} from wishlist`
+                : `Save ${product.name} to wishlist`
+            }
             variant="secondary"
             busy={wishlistBusy}
             onPress={() => onToggleWishlist(product)}
@@ -109,79 +112,63 @@ export function ProductCard({
 
 function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-  imageWrap: {
-    aspectRatio: 0.95,
-    overflow: 'hidden',
-    borderRadius: 14,
-    backgroundColor: theme.colors.surfaceAlt,
-  },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
-  imageFallback: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.infoBackground,
-  },
-  fallbackText: {
-    color: theme.colors.skyDeep,
-    fontSize: 48,
-    fontWeight: '800',
-  },
-  saleBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.successBackground,
-  },
-  saleText: {
-    color: theme.colors.success,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  info: {
-    gap: 7,
-  },
-  category: {
-    color: theme.colors.muted,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-  },
-  name: {
-    color: theme.colors.ink,
-    minHeight: 42,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  prices: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  currentPrice: {
-    color: theme.colors.ink,
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  regularPrice: {
-    color: theme.colors.muted,
-    fontSize: 12,
-    textDecorationLine: 'line-through',
-  },
-  muted: {
-    color: theme.colors.muted,
-    fontSize: 13,
-  },
-  lowStock: {
-    color: theme.colors.danger,
-    fontSize: 12,
-  },
+    imageWrap: {
+      aspectRatio: 0.95,
+    },
+    image: {
+      width: '100%',
+      height: '100%',
+    },
+    saleBadge: {
+      position: 'absolute',
+      top: 8,
+      left: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: theme.radius.pill,
+      backgroundColor: theme.colors.successBackground,
+    },
+    saleText: {
+      color: theme.colors.success,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    info: {
+      gap: 7,
+    },
+    category: {
+      color: theme.colors.muted,
+      fontSize: 12,
+    },
+    name: {
+      color: theme.colors.ink,
+      minHeight: 42,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    prices: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 8,
+      flexWrap: 'wrap',
+    },
+    currentPrice: {
+      color: theme.colors.ink,
+      fontSize: 15,
+      fontWeight: '800',
+    },
+    regularPrice: {
+      color: theme.colors.muted,
+      fontSize: 12,
+      textDecorationLine: 'line-through',
+    },
+    muted: {
+      color: theme.colors.muted,
+      fontSize: 13,
+    },
+    lowStock: {
+      color: theme.colors.danger,
+      fontSize: 12,
+    },
   });
 }

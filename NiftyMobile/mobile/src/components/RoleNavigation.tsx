@@ -72,7 +72,7 @@ function TabIcon({
   active: boolean;
 }) {
   const { theme, styles } = useStyles();
-  const color = active ? theme.colors.leafDeep : theme.colors.muted;
+  const color = active ? theme.colors.success : theme.colors.muted;
 
   if (name === 'wishlist') {
     return <Text style={[styles.heart, { color }]}>♡</Text>;
@@ -201,7 +201,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     backgroundColor: theme.colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: theme.colors.line,
-    shadowColor: theme.colors.ink,
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
@@ -247,11 +247,11 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   label: {
     maxWidth: '100%',
     color: theme.colors.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   labelActive: {
-    color: theme.colors.leafDeep,
+    color: theme.colors.success,
     fontWeight: '800',
   },
   glyph: {

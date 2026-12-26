@@ -36,6 +36,12 @@ export class ApiError extends Error {
   }
 }
 
+export function isUnauthorized(error: unknown): boolean {
+  return (
+    error instanceof ApiError && (error.status === 401 || error.status === 403)
+  );
+}
+
 let accessToken: string | null = null;
 let sessionHandlers: SessionHandlers = {};
 let refreshing: Promise<AuthResponse> | null = null;
@@ -226,7 +232,11 @@ export async function request<T>(
 
     try {
       await refreshSession();
-    } catch {
+    } catch (refreshError) {
+      // Losing the connection is not the end of the session.
+      if (!isUnauthorized(refreshError)) {
+        throw refreshError;
+      }
       sessionHandlers.expired?.();
       throw error;
     }

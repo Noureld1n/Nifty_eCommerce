@@ -2,17 +2,16 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '../ThemeProvider';
 import type { ThemePreference } from '../theme';
-import { Alert, Card, PageTitle } from './ui';
+import { Alert, Card } from './ui';
 
 const OPTIONS: {
   value: ThemePreference;
   label: string;
-  icon: string;
   hint: string;
 }[] = [
-  { value: 'system', label: 'Auto', icon: '◐', hint: 'Match your device setting' },
-  { value: 'light', label: 'Light', icon: '☀', hint: 'Always use the light look' },
-  { value: 'dark', label: 'Night', icon: '☾', hint: 'Always use the dark look' },
+  { value: 'system', label: 'Auto', hint: 'Match your device setting' },
+  { value: 'light', label: 'Light', hint: 'Always use the light look' },
+  { value: 'dark', label: 'Dark', hint: 'Always use the dark look' },
 ];
 
 export function AppearanceSettings() {
@@ -40,10 +39,6 @@ export function AppearanceSettings() {
 
   return (
     <Card>
-      <PageTitle
-        title="Appearance"
-        subtitle="Choose how Nifty looks. Auto follows your device."
-      />
       {message ? <Alert tone="error">{message}</Alert> : null}
       <View style={styles.list}>
         {OPTIONS.map((option) => {
@@ -51,9 +46,9 @@ export function AppearanceSettings() {
           return (
             <Pressable
               key={option.value}
-              accessibilityRole="button"
+              accessibilityRole="radio"
               accessibilityLabel={`${option.label}. ${option.hint}`}
-              accessibilityState={{ selected, disabled: !ready }}
+              accessibilityState={{ checked: selected, disabled: !ready }}
               disabled={!ready}
               onPress={() => void choose(option.value)}
               style={[
@@ -62,7 +57,6 @@ export function AppearanceSettings() {
                 !ready && styles.optionDisabled,
               ]}
             >
-              <Text style={styles.icon}>{option.icon}</Text>
               <View style={styles.copy}>
                 <Text style={styles.label}>{option.label}</Text>
                 <Text style={styles.hint}>{option.hint}</Text>
@@ -102,24 +96,18 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     optionDisabled: {
       opacity: 0.5,
     },
-    icon: {
-      width: 26,
-      textAlign: 'center',
-      color: theme.colors.text,
-      fontSize: 20,
-    },
     copy: {
       flex: 1,
       gap: 2,
     },
     label: {
       color: theme.colors.ink,
-      fontSize: 14,
+      fontSize: 16,
       fontWeight: '700',
     },
     hint: {
       color: theme.colors.muted,
-      fontSize: 12,
+      fontSize: 13,
     },
     radio: {
       width: 22,

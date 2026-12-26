@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useAppTheme } from '../ThemeProvider';
 import { BrandLogo } from './BrandLogo';
 import { ScreenTransition } from './ScreenTransition';
+import { TextLink } from './ui';
 
 export function AuthScreen({
   title,
@@ -41,7 +42,9 @@ export function AuthScreen({
             <BrandLogo size={52} />
           </Pressable>
           <View style={styles.intro}>
-            <Text style={styles.title}>{title}</Text>
+            <Text accessibilityRole="header" style={styles.title}>
+              {title}
+            </Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
           </View>
           {children}
@@ -58,16 +61,7 @@ export function AuthLink({
   label: string;
   href: '/login' | '/register' | '/forgot-password' | '/shop';
 }) {
-  const styles = useStyles();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => router.push(href)}
-      style={styles.link}
-    >
-      <Text style={styles.linkText}>{label}</Text>
-    </Pressable>
-  );
+  return <TextLink label={label} onPress={() => router.push(href)} />;
 }
 
 function useStyles() {
@@ -95,22 +89,13 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   },
   title: {
     color: theme.colors.ink,
-    fontSize: 29,
+    fontSize: 27,
     fontWeight: '800',
   },
   subtitle: {
     color: theme.colors.muted,
     fontSize: 15,
     lineHeight: 22,
-  },
-  link: {
-    minHeight: 42,
-    justifyContent: 'center',
-  },
-  linkText: {
-    color: theme.colors.skyDeep,
-    fontSize: 15,
-    fontWeight: '600',
   },
   });
 }

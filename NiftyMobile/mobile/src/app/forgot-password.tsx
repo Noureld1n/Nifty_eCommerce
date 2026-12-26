@@ -3,6 +3,7 @@ import { authApi } from '../api/authApi';
 import { ApiError } from '../api/client';
 import { AuthLink, AuthScreen } from '../components/AuthScreen';
 import { Alert, Button, TextField } from '../components/ui';
+import { EMAIL_RE } from '../lib/commerce';
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
@@ -13,7 +14,7 @@ export default function ForgotPasswordScreen() {
   async function submit() {
     setError('');
     setMessage('');
-    if (!email.trim().includes('@')) {
+    if (!EMAIL_RE.test(email.trim())) {
       setError('Enter a valid email address.');
       return;
     }

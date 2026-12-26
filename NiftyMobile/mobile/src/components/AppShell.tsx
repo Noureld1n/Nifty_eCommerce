@@ -37,6 +37,7 @@ import {
   usePageWheelTransition,
   type PageWheelDirection,
 } from '../PageWheelTransition';
+import { roleLabel } from '../lib/commerce';
 import { BrandLogo } from './BrandLogo';
 import {
   getRoleNavigationItems,
@@ -48,7 +49,10 @@ import { Alert, Button } from './ui';
 
 /* eslint-disable react-hooks/immutability */
 
-const AppShellTitleContext = createContext<(title: string) => void>(() => {});
+const AppShellContext = createContext<{
+  setTitle: (title: string) => void;
+  scrollToTop: () => void;
+}>({ setTitle: () => {}, scrollToTop: () => {} });
 
 // Screens that live outside the shell. Going to one of them fades the shell
 // out first, so it never just vanishes in a single frame.
@@ -76,23 +80,25 @@ const ENTER_NAV = FadeInUp.duration(300)
 
 /** Call this inside any page screen to update the persistent shell's title. */
 export function useScreenTitle(title: string) {
-  const setTitle = useContext(AppShellTitleContext);
+  const { setTitle } = useContext(AppShellContext);
   useEffect(() => {
     setTitle(title);
   }, [title, setTitle]);
 }
 
-export function AppShell({
-  title: initialTitle = '',
-  children,
-}: PropsWithChildren<{ title?: string }>) {
-  const [title, setTitle] = useState(initialTitle);
+/** Every page shares the shell's ScrollView; this returns it to the top. */
+export function useScrollToTop() {
+  return useContext(AppShellContext).scrollToTop;
+}
+
+export function AppShell({ children }: PropsWithChildren) {
+  const [title, setTitle] = useState('');
   const { user, notice, setNotice, logout } = useSession();
   const { theme } = useAppTheme();
   const pathname = usePathname();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { turn, busy, go } = usePageWheelTransition();
-  const styles = makeStyles(theme);
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const [stage, setStage] = useState({ width: 0, height: 0 });
   // Only what we need from the ScrollView, so this compiles whichever way
   // React Native types the ScrollView instance.
@@ -109,9 +115,11 @@ export function AppShell({
   // The ScrollView is shared by every page, so start each new page at the
   // top. During a wheel transition the page is parked off screen at this
   // moment, so the jump is never visible.
-  useEffect(() => {
+  const scrollToTop = useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [pathname]);
+  }, []);
+  useEffect(scrollToTop, [pathname, scrollToTop]);
+  const shell = useMemo(() => ({ setTitle, scrollToTop }), [scrollToTop]);
 
   const stageWidth = Math.max(1, stage.width || windowWidth);
   const stageHeight = Math.max(1, stage.height || windowHeight);
@@ -243,7 +251,7 @@ export function AppShell({
   }));
 
   return (
-    <AppShellTitleContext.Provider value={setTitle}>
+    <AppShellContext.Provider value={shell}>
       <Animated.View style={[styles.root, leaveStyle]}>
         <SafeAreaView
           style={styles.safeArea}
@@ -268,7 +276,7 @@ export function AppShell({
                     {user.firstName} {user.lastName}
                   </Text>
                   <Text style={styles.role}>
-                    {user.role === 'ROLE_ADMIN' ? 'ADMIN' : 'CUSTOMER'}
+                    {roleLabel(user.role)}
                   </Text>
                 </View>
                 <Button
@@ -297,7 +305,11 @@ export function AppShell({
                       {notice}
                     </Alert>
                   ) : null}
-                  {title ? <Text style={styles.screenTitle}>{title}</Text> : null}
+                  {title ? (
+                    <Text accessibilityRole="header" style={styles.screenTitle}>
+                      {title}
+                    </Text>
+                  ) : null}
                   {children}
                 </ScrollView>
               </Animated.View>
@@ -310,7 +322,7 @@ export function AppShell({
           </Animated.View>
         </SafeAreaView>
       </Animated.View>
-    </AppShellTitleContext.Provider>
+    </AppShellContext.Provider>
   );
 }
 
@@ -356,15 +368,13 @@ function makeStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     },
     identity: {
       color: theme.colors.ink,
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: '700',
     },
     role: {
       marginTop: 2,
-      color: theme.colors.leafDeep,
-      fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 1,
+      color: theme.colors.muted,
+      fontSize: 12,
     },
     pageEntrance: {
       flex: 1,

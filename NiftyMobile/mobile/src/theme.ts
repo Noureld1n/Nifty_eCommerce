@@ -7,6 +7,8 @@ export type ThemeColors = {
   sky: string;
   skyDeep: string;
   ink: string;
+  /** Text on the leaf button: that green stays light in both schemes. */
+  onLeaf: string;
   text: string;
   muted: string;
   background: string;
@@ -59,6 +61,7 @@ export const lightTheme: AppTheme = {
     leafDeep: '#2A8A5B',
     skyDeep: '#2A7FB0',
     ink: '#12161C',
+    onLeaf: '#12161C',
     text: '#12161C',
     muted: '#566470',
     background: '#F4F8F9',
@@ -85,6 +88,8 @@ export const darkTheme: AppTheme = {
   scheme: 'dark',
   colors: {
     ...lightTheme.colors,
+    leafDeep: '#5CC48D',
+    skyDeep: '#5FB0E0',
     ink: '#EAF1F5',
     text: '#E8EFF3',
     muted: '#96A5B0',
@@ -111,5 +116,3 @@ export const darkTheme: AppTheme = {
 export function themeFor(scheme: ColorScheme): AppTheme {
   return scheme === 'dark' ? darkTheme : lightTheme;
 }
-
-export const theme = lightTheme;

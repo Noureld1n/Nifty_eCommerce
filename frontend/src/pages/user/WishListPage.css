@@ -5,7 +5,7 @@
 }
 .wishlist-item__image, .cart-item__image {
   position: relative; display: grid; place-items: center; width: 5rem; aspect-ratio: 1;
-  overflow: hidden; border-radius: 16px; background: linear-gradient(135deg, var(--split-l), var(--split-r));
+  overflow: hidden; border-radius: 16px; background: var(--split-l);
 }
 .wishlist-item__image { text-decoration: none; }
 .wishlist-item__mark {
@@ -15,7 +15,7 @@
 }
 .wishlist-item__image img, .cart-item__image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wishlist-item__info { display: grid; gap: 0.3rem; }
-.wishlist-item__info > span { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.wishlist-item__info > span { color: var(--muted); font-size: 0.86rem; }
 .wishlist-item__info h2 { font-size: 1.1rem; }
 .wishlist-item__info h2 a { color: var(--text); text-decoration: none; }
 .wishlist-item__info h2 a:hover { color: var(--link); }

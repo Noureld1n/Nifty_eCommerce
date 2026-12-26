@@ -5,7 +5,7 @@
 }
 .pm-card::before {
   content: ''; position: absolute; inset: 0 0 auto 0; height: 5px;
-  background: linear-gradient(90deg, var(--leaf, #9be3b8), var(--sky, #9cd3f5));
+  background: linear-gradient(90deg, var(--leaf) 50%, var(--sky) 50%);
 }
 .pm-card--default { border-color: var(--ink); }
 .pm-card__top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.2rem; }

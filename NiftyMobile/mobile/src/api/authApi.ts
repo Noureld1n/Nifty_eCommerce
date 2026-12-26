@@ -123,8 +123,6 @@ export const adminApi = {
       `/api/admin/feedback?${query}`,
     );
   },
-  getUser: (id: number) =>
-    request<AdminUser>(`/api/admin/users/${id}`),
   listAuditLogs: (
     page = 0,
     size = 20,

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSession } from '../../../auth/useSession';
 import type { Category, Product, Promotion, WishlistItem } from '../../../api/commerceTypes';
 import { catalogApi } from '../../../api/catalogApi';
@@ -10,15 +10,14 @@ import { ProductCard } from '../../../components/ProductCard';
 import { SelectField } from '../../../components/SelectField';
 import {
   Alert,
-  Button,
-  Card,
   EmptyState,
   ErrorState,
-  PageTitle,
+  LoadingState,
+  SectionTitle,
   TextField,
 } from '../../../components/ui';
 import { useApiResource } from '../../../hooks/useApiResource';
-import { normalizePage } from '../../../lib/commerce';
+import { formatMoney, normalizePage } from '../../../lib/commerce';
 import WheelPager, { type WheelPage } from '../../../components/wheel/WheelPager';
 import { useAppTheme } from '../../../ThemeProvider';
 
@@ -54,26 +53,19 @@ function featuredPages(promotions: Promotion[]): WheelPage[] {
       Boolean(promotion.categoryIds?.length);
     const amount =
       promotion.discountType === 'PERCENTAGE'
-        ? `${Number(promotion.discountValue)}% off`
-        : new Intl.NumberFormat(undefined, {
-            style: 'currency',
-            currency: 'EGP',
-            maximumFractionDigits: 2,
-          }).format(Number(promotion.discountValue));
+        ? `${Number(promotion.discountValue)}%`
+        : formatMoney(promotion.discountValue);
 
     return {
       id: String(promotion.id),
-      discountLabel:
-        promotion.discountType === 'PERCENTAGE'
-          ? amount
-          : `${amount} off`,
+      discountLabel: `${amount} off`,
       title: promotion.name,
       description:
         promotion.description ||
         (selectedProducts
-          ? 'A little something extra on selected products.'
-          : 'A little something extra across the store.'),
-      scope: selectedProducts ? 'SELECTED PRODUCTS' : 'ACROSS THE STORE',
+          ? 'On selected products.'
+          : 'On everything in the store.'),
+      scope: selectedProducts ? 'Selected products' : 'Whole store',
       tone: index % 2 === 0 ? 'leaf' : 'sky',
     };
   });
@@ -140,7 +132,7 @@ export default function ShopScreen() {
       : productPage.items;
   }, [productPage.items, search]);
 
-  useScreenTitle('Shop');
+  useScreenTitle('Everyday clothes, accessories and skincare');
 
   async function toggleWishlist(product: Product) {
     const key = String(product.id);
@@ -175,34 +167,14 @@ export default function ShopScreen() {
 
   return (
     <>
-      <View style={styles.hero}>
-        <Text style={styles.kicker}>WELCOME TO NIFTY</Text>
-        <PageTitle
-          title="Find your new everyday favorite."
-          subtitle="Thoughtful pieces for your wardrobe, your routine, and everything in between."
+      {promotionsState.error ? (
+        <ErrorState
+          message={`Offers could not be loaded: ${promotionsState.error}`}
+          onRetry={promotionsState.reload}
         />
-      </View>
-
-      <View style={styles.section}>
-        <PageTitle
-          title="Current offers"
-          subtitle="A little something extra, directly from the store."
-        />
-        {promotionsState.error ? (
-          <ErrorState
-            message={promotionsState.error}
-            onRetry={promotionsState.reload}
-          />
-        ) : promotionsState.loading && !promotionsState.data ? (
-          <Card>
-            <Text style={styles.muted}>Finding current offers…</Text>
-          </Card>
-        ) : offers.length === 0 ? (
-          <EmptyState
-            title="No active offers"
-            description="Check back soon for something special."
-          />
-        ) : (
+      ) : offers.length > 0 ? (
+        <View style={styles.section}>
+          <SectionTitle title="Current offers" />
           <View style={styles.pager}>
             <WheelPager
               key={offers.map((offer) => offer.id).join('|')}
@@ -210,19 +182,18 @@ export default function ShopScreen() {
               accessibilityLabel="Current offers"
             />
           </View>
-        )}
-      </View>
+        </View>
+      ) : null}
 
       <View style={styles.section}>
-        <View style={styles.collectionHeading}>
-          <PageTitle
-            title="Explore the collection"
-            subtitle={`${productPage.total} ${
-              productPage.total === 1 ? 'piece' : 'pieces'
-            }`}
-          />
-          <Text style={styles.kicker}>MADE FOR YOUR RHYTHM</Text>
-        </View>
+        <SectionTitle
+          title="All products"
+          subtitle={
+            productsState.data
+              ? `${productPage.total} ${productPage.total === 1 ? 'product' : 'products'}`
+              : undefined
+          }
+        />
 
         <SelectField
           label="Category"
@@ -269,15 +240,13 @@ export default function ShopScreen() {
           />
         ) : null}
         {productsState.loading && !productsState.data ? (
-          <Card>
-            <Text style={styles.muted}>Loading products…</Text>
-          </Card>
+          <LoadingState label="Loading products" />
         ) : null}
         {!productsState.loading &&
         !productsState.error &&
         visibleProducts.length === 0 ? (
           <EmptyState
-            title={search ? 'No matching pieces' : 'Nothing here just yet'}
+            title={search ? 'No matching products' : 'No products here'}
             description={
               search
                 ? 'Try another search.'
@@ -286,7 +255,10 @@ export default function ShopScreen() {
           />
         ) : null}
 
-        <View style={styles.productGrid}>
+        <View
+          accessibilityState={{ busy: productsState.loading }}
+          style={[styles.productGrid, productsState.loading && styles.refreshing]}
+        >
           {visibleProducts.map((product) => {
             const key = String(product.id);
             return (
@@ -309,18 +281,11 @@ export default function ShopScreen() {
           })}
         </View>
         <Pagination
+          scrollsToTop
           page={productPage.page}
           totalPages={productPage.totalPages}
           onChange={setPage}
         />
-        {productsState.loading && productsState.data ? (
-          <Button
-            title="Refreshing products…"
-            disabled
-            variant="secondary"
-            onPress={() => undefined}
-          />
-        ) : null}
       </View>
     </>
   );
@@ -328,25 +293,8 @@ export default function ShopScreen() {
 
 function makeStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-  hero: {
-    padding: 22,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.card,
-    backgroundColor: theme.colors.surface,
-  },
-  kicker: {
-    color: theme.colors.leafDeep,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
   section: {
     gap: 14,
-  },
-  collectionHeading: {
-    gap: 6,
   },
   pager: {
     height: 245,
@@ -358,14 +306,13 @@ function makeStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     flexWrap: 'wrap',
     gap: 10,
   },
+  refreshing: {
+    opacity: 0.5,
+  },
   productCell: {
     flexBasis: '48%',
     flexGrow: 1,
     minWidth: 145,
-  },
-  muted: {
-    color: theme.colors.muted,
-    fontSize: 14,
   },
   });
 }

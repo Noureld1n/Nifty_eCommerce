@@ -4,6 +4,7 @@ import { wishlistApi } from '../../api/customerCommerceApi'
 import { Alert, Button } from '../../components/ui'
 import { useFetch } from '../../hooks/useFetch'
 import { useTitle } from '../../hooks/useTitle'
+import { enumLabel } from '../../lib/format'
 import './WishListPage.css'
 
 const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(Number(value ?? 0))
@@ -34,7 +35,7 @@ export default function WishListPage() {
       <div className="page-head">
         <div className="page-head__text">
           <h1>Your wishlist</h1>
-          <p>Keep the pieces you love close by.</p>
+          <p>Products you saved for later.</p>
         </div>
       </div>
       {loadError && (
@@ -45,9 +46,9 @@ export default function WishListPage() {
       {actionError && <Alert tone="error">{actionError}</Alert>}
       {!loading && !loadError && items.length === 0 && (
         <div className="empty">
-          <strong>Your wishlist is waiting</strong>
-          Save a few favorites while exploring the shop.
-          <p><Link className="btn btn--primary btn--small" to="/shop">Explore the shop</Link></p>
+          <strong>Your wishlist is empty</strong>
+          Tap the heart on any product to save it here.
+          <p><Link className="btn btn--primary btn--small" to="/shop">Browse the shop</Link></p>
         </div>
       )}
       <div className="wishlist" aria-busy={loading}>
@@ -65,7 +66,7 @@ export default function WishListPage() {
               )}
             </Link>
             <div className="wishlist-item__info">
-              <span>{item.productType?.toLowerCase()}</span>
+              <span>{enumLabel(item.productType)}</span>
               <h2><Link to={`/shop/products/${item.productId}`}>{item.productName}</Link></h2>
               <strong>{money(item.basePrice)}</strong>
             </div>

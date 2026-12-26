@@ -7,9 +7,10 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
-import { ApiError, refreshSession, setAccessToken, setSessionHandlers } from '../api/client';
+import { isUnauthorized, refreshSession, setAccessToken, setSessionHandlers } from '../api/client';
 import { authApi } from '../api/authApi';
 import type { AuthResponse, SessionUser } from '../api/types';
+import { errorMessage } from '../lib/commerce';
 
 export type SessionStatus =
   | 'loading'
@@ -30,16 +31,6 @@ export type SessionContextValue = {
 };
 
 export const SessionContext = createContext<SessionContextValue | null>(null);
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : 'Something went wrong. Please try again.';
-}
-
-function isUnauthorized(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403);
-}
 
 export function SessionProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<SessionUser | null>(null);
