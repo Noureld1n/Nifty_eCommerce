@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { authApi } from '../../api/authApi'
 import AuthCard from '../../components/AuthCard'
-import { Alert, Button, Field } from '../../components/ui'
+import { Alert, Button, Field, MailIcon } from '../../components/ui'
 
 const COOLDOWN_S = 45
 
@@ -40,7 +40,7 @@ export default function CheckEmailPage() {
       subtitle={known ? <>We sent a confirmation link to <strong>{known}</strong>. It expires in 24 hours.</> : 'Open the confirmation link we emailed you. It expires in 24 hours.'}
       footer={<>Confirmed already? <Link to="/login">Log in</Link></>}
     >
-      <div className="state-mark state-mark--wait" aria-hidden="true">✉</div>
+      <div className="state-mark state-mark--wait" aria-hidden="true"><MailIcon /></div>
       {msg.text && <Alert tone={msg.tone}>{msg.text}</Alert>}
       {!known && <Field label="Your email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
       <Button variant="ghost" full loading={busy} disabled={cooldown > 0} onClick={resend}>

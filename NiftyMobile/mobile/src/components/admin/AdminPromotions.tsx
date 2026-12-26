@@ -3,24 +3,29 @@ import { StyleSheet, Text, View } from 'react-native';
 import { adminCatalogApi, adminPromotionApi } from '../../api/adminCommerceApi';
 import type { AdminPromotion, PromotionPayload } from '../../api/adminTypes';
 import { useApiResource } from '../../hooks/useApiResource';
+import { useFeedback } from '../../hooks/useFeedback';
 import {
+  dateTimeInput,
   errorMessage,
   formatDate,
   formatMoney,
   normalizePage,
+  parseDateTime,
 } from '../../lib/commerce';
 import { Pagination } from '../Pagination';
 import { SelectField } from '../SelectField';
 import {
   Alert,
+  Badge,
   Button,
   Card,
   EmptyState,
   ErrorState,
-  PageTitle,
+  LoadingState,
+  SectionTitle,
   TextField,
 } from '../ui';
-import { AdminFrame } from './AdminCommon';
+import { ScreenFrame } from '../ScreenFrame';
 import { useAppTheme } from '../../ThemeProvider';
 
 type PromotionForm = {
@@ -45,16 +50,30 @@ const EMPTY: PromotionForm = {
   productIds: '',
 };
 
-function toLocalDate(value?: string) {
-  return value ? value.slice(0, 16) : '';
-}
-
 function parseIds(value: string) {
-  const entries = value.split(',').map((item) => item.trim()).filter(Boolean);
+  const entries = value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
   if (entries.some((item) => !/^\d+$/.test(item) || Number(item) < 1)) {
     throw new Error('Target IDs must be positive numbers separated by commas.');
   }
   return [...new Set(entries.map(Number))];
+}
+
+function promotionTargets(
+  promotion: AdminPromotion,
+  categories: { id: number; name: string }[],
+) {
+  const categoryNames = (promotion.categoryIds ?? []).map(
+    (id) => categories.find((category) => category.id === id)?.name ?? `#${id}`,
+  );
+  const products = (promotion.productIds ?? []).map((id) => `#${id}`);
+  const targets = [
+    categoryNames.length ? `Categories: ${categoryNames.join(', ')}` : '',
+    products.length ? `Products: ${products.join(', ')}` : '',
+  ].filter(Boolean);
+  return targets.join('. ') || 'Applies to the whole store';
 }
 
 export function AdminPromotions() {
@@ -73,8 +92,7 @@ export function AdminPromotions() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { error, notice, setError, setNotice, scrollToTop } = useFeedback();
 
   function updateForm<K extends keyof PromotionForm>(
     key: K,
@@ -89,17 +107,16 @@ export function AdminPromotions() {
       name: promotion.name,
       description: promotion.description ?? '',
       discountType:
-        promotion.discountType === 'PERCENTAGE'
-          ? 'PERCENTAGE'
-          : 'FIXED_AMOUNT',
+        promotion.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_AMOUNT',
       discountValue: String(promotion.discountValue),
-      startDate: toLocalDate(promotion.startDate),
-      endDate: toLocalDate(promotion.endDate),
+      startDate: dateTimeInput(promotion.startDate),
+      endDate: dateTimeInput(promotion.endDate),
       categoryIds: (promotion.categoryIds ?? []).join(', '),
       productIds: (promotion.productIds ?? []).join(', '),
     });
     setError('');
     setNotice('');
+    scrollToTop();
   }
 
   function reset() {
@@ -111,8 +128,8 @@ export function AdminPromotions() {
     setError('');
     setNotice('');
     const discountValue = Number(form.discountValue);
-    const start = new Date(form.startDate);
-    const end = new Date(form.endDate);
+    const startDate = parseDateTime(form.startDate);
+    const endDate = parseDateTime(form.endDate);
     if (!form.name.trim()) {
       setError('Promotion name is required.');
       return;
@@ -121,21 +138,16 @@ export function AdminPromotions() {
       setError('Enter a discount greater than zero.');
       return;
     }
-    if (
-      form.discountType === 'PERCENTAGE' &&
-      discountValue > 100
-    ) {
+    if (form.discountType === 'PERCENTAGE' && discountValue > 100) {
       setError('Percentage discounts cannot exceed 100%.');
       return;
     }
-    if (
-      !form.startDate ||
-      !form.endDate ||
-      Number.isNaN(start.getTime()) ||
-      Number.isNaN(end.getTime()) ||
-      end <= start
-    ) {
-      setError('Enter valid dates and make sure the end is after the start.');
+    if (!startDate || !endDate) {
+      setError('Enter both dates like 2026-11-15 10:30.');
+      return;
+    }
+    if (endDate <= startDate) {
+      setError('The end must be after the start.');
       return;
     }
     setBusy(true);
@@ -145,12 +157,8 @@ export function AdminPromotions() {
         description: form.description.trim() || null,
         discountType: form.discountType,
         discountValue,
-        startDate:
-          form.startDate.length === 16
-            ? `${form.startDate}:00`
-            : form.startDate,
-        endDate:
-          form.endDate.length === 16 ? `${form.endDate}:00` : form.endDate,
+        startDate,
+        endDate,
         categoryIds: parseIds(form.categoryIds),
         productIds: parseIds(form.productIds),
       };
@@ -159,10 +167,12 @@ export function AdminPromotions() {
       } else {
         await adminPromotionApi.create(payload);
       }
-      const message = editingId !== null ? 'Promotion updated.' : 'Promotion created.';
+      const message =
+        editingId !== null ? 'Promotion updated.' : 'Promotion created.';
       reset();
       state.reload();
       setNotice(message);
+      scrollToTop();
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -177,9 +187,7 @@ export function AdminPromotions() {
     try {
       await adminPromotionApi.setActive(promotion.id, !promotion.active);
       state.reload();
-      setNotice(
-        `Promotion ${promotion.active ? 'deactivated' : 'activated'}.`,
-      );
+      setNotice(`Promotion ${promotion.active ? 'deactivated' : 'activated'}.`);
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -188,19 +196,19 @@ export function AdminPromotions() {
   }
 
   return (
-    <AdminFrame
+    <ScreenFrame
       title="Promotions"
       subtitle="Create and manage discounts for products and categories."
+      error={error}
+      notice={notice}
     >
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
       {categoriesState.error ? (
         <Alert tone="error">
           Categories could not be loaded: {categoriesState.error}
         </Alert>
       ) : null}
       <Card>
-        <PageTitle
+        <SectionTitle
           title={editingId !== null ? 'Edit promotion' : 'Create promotion'}
           subtitle="No targets means a store-wide discount. Enter category and product IDs separated by commas."
         />
@@ -244,16 +252,16 @@ export function AdminPromotions() {
           label="Starts (local time)"
           value={form.startDate}
           onChangeText={(value) => updateForm('startDate', value)}
-          placeholder="YYYY-MM-DDTHH:mm"
-          hint="Example: 2026-11-15T10:30"
+          placeholder="YYYY-MM-DD HH:mm"
+          hint="Example: 2026-11-15 10:30"
           autoCapitalize="none"
         />
         <TextField
           label="Ends (local time)"
           value={form.endDate}
           onChangeText={(value) => updateForm('endDate', value)}
-          placeholder="YYYY-MM-DDTHH:mm"
-          hint="Example: 2026-11-20T23:59"
+          placeholder="YYYY-MM-DD HH:mm"
+          hint="Example: 2026-11-20 23:59"
           autoCapitalize="none"
         />
         <TextField
@@ -288,7 +296,10 @@ export function AdminPromotions() {
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
       ) : null}
-      <PageTitle title={`All promotions · ${promotions.total}`} />
+      <SectionTitle title={`All promotions (${promotions.total})`} />
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading promotions" />
+      ) : null}
       {!state.loading && !state.error && !promotions.items.length ? (
         <EmptyState
           title="No promotions"
@@ -297,25 +308,29 @@ export function AdminPromotions() {
       ) : null}
       {promotions.items.map((promotion) => (
         <Card key={promotion.id}>
-          <Text style={styles.name}>{promotion.name}</Text>
+          <View style={styles.row}>
+            <Text style={styles.name}>{promotion.name}</Text>
+            <Badge
+              label={
+                promotion.currentlyEffective
+                  ? 'Running now'
+                  : promotion.active
+                    ? 'Scheduled or ended'
+                    : 'Inactive'
+              }
+              tone={promotion.currentlyEffective ? 'success' : 'neutral'}
+            />
+          </View>
           <Text style={styles.detail}>
             {promotion.discountType === 'PERCENTAGE'
               ? `${promotion.discountValue}% off`
               : `${formatMoney(promotion.discountValue)} off`}
           </Text>
           <Text style={styles.detail}>
-            {promotion.currentlyEffective
-              ? 'Currently effective'
-              : promotion.active
-                ? 'Scheduled or expired'
-                : 'Inactive'}
-          </Text>
-          <Text style={styles.detail}>
             {formatDate(promotion.startDate)} – {formatDate(promotion.endDate)}
           </Text>
           <Text style={styles.detail}>
-            Categories: {promotion.categoryIds?.join(', ') || 'All'} · Products:{' '}
-            {promotion.productIds?.join(', ') || 'All'}
+            {promotionTargets(promotion, categoriesState.data ?? [])}
           </Text>
           {promotion.description ? (
             <Text style={styles.detail}>{promotion.description}</Text>
@@ -328,7 +343,7 @@ export function AdminPromotions() {
             />
             <Button
               title={promotion.active ? 'Deactivate' : 'Activate'}
-              variant={promotion.active ? 'ghost' : 'primary'}
+              variant={promotion.active ? 'ghost' : 'secondary'}
               busy={busyId === promotion.id}
               onPress={() => void toggle(promotion)}
             />
@@ -340,26 +355,33 @@ export function AdminPromotions() {
         totalPages={promotions.totalPages}
         onChange={setPage}
       />
-    </AdminFrame>
+    </ScreenFrame>
   );
 }
 
 function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-  name: {
-    color: theme.colors.ink,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  detail: {
-    color: theme.colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    name: {
+      flex: 1,
+      color: theme.colors.ink,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    detail: {
+      color: theme.colors.muted,
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    actions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
   });
 }

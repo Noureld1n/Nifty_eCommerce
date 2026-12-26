@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { errorMessage } from '../lib/commerce';
 
 export type ApiResource<T> = {
   data: T | null;
@@ -6,12 +7,6 @@ export type ApiResource<T> = {
   error: string | null;
   reload: () => void;
 };
-
-function messageFrom(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : 'Something went wrong. Please try again.';
-}
 
 export function useApiResource<T>(
   loader: () => Promise<T>,
@@ -40,7 +35,7 @@ export function useApiResource<T>(
       })
       .catch((loadError: unknown) => {
         if (active) {
-          setError(messageFrom(loadError));
+          setError(errorMessage(loadError));
           setLoading(false);
         }
       });

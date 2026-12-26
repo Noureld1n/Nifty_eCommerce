@@ -12,36 +12,41 @@ import type {
   ProductVariantPayload,
 } from '../../api/adminTypes';
 import { useApiResource } from '../../hooks/useApiResource';
+import { useFeedback } from '../../hooks/useFeedback';
 import {
   errorMessage,
   formatMoney,
   normalizePage,
   prettyStatus,
+  variantLabel,
 } from '../../lib/commerce';
 import { Pagination } from '../Pagination';
+import { ProductImage } from '../ProductImage';
 import { SelectField } from '../SelectField';
 import {
-  Alert,
+  Badge,
   Button,
   Card,
+  Checkbox,
   EmptyState,
   ErrorState,
-  PageTitle,
+  LoadingState,
+  SectionTitle,
   TextField,
+  TextLink,
 } from '../ui';
-import { AdminFrame } from './AdminCommon';
+import { ScreenFrame } from '../ScreenFrame';
 import { useAppTheme } from '../../ThemeProvider';
 
 const PRODUCT_TYPES = ['CLOTHING', 'ACCESSORY', 'SKINCARE'] as const;
 type ProductType = (typeof PRODUCT_TYPES)[number];
 
 function isProductType(value: string): value is ProductType {
-  return (
-    value === 'CLOTHING' ||
-    value === 'ACCESSORY' ||
-    value === 'SKINCARE'
-  );
+  return value === 'CLOTHING' || value === 'ACCESSORY' || value === 'SKINCARE';
 }
+
+// One job per screen: the lists, or the thing being edited.
+type Panel = 'products' | 'categories' | 'product' | 'variants';
 
 type CategoryForm = {
   name: string;
@@ -129,20 +134,6 @@ const EMPTY_IMAGE: ImageForm = {
   main: false,
 };
 
-function variantLabel(variant: AdminVariant) {
-  return [
-    variant.size,
-    variant.color,
-    variant.material,
-    variant.sizeLabel,
-    variant.volumeMl ? `${variant.volumeMl} ml` : null,
-    variant.formulation,
-    variant.additionalDescription,
-  ]
-    .filter(Boolean)
-    .join(' · ') || 'Standard';
-}
-
 function variantPayload(
   form: VariantForm,
   makeDefault = form.makeDefault,
@@ -175,25 +166,18 @@ function productPayload(form: ProductForm): ProductPayload {
     skincareType:
       form.type === 'SKINCARE' ? form.skincareType.trim() || null : null,
     material: form.material.trim() || null,
-    skinType:
-      form.type === 'SKINCARE' ? form.skinType.trim() || null : null,
+    skinType: form.type === 'SKINCARE' ? form.skinType.trim() || null : null,
   };
 }
 
 function firstVariantPayload(form: ProductForm): ProductVariantPayload {
   return {
-    size:
-      form.type === 'CLOTHING' ? form.size.trim() || null : null,
-    color:
-      form.type !== 'SKINCARE' ? form.color.trim() || null : null,
-    material:
-      form.type === 'ACCESSORY' ? form.material.trim() || null : null,
+    size: form.type === 'CLOTHING' ? form.size.trim() || null : null,
+    color: form.type !== 'SKINCARE' ? form.color.trim() || null : null,
+    material: form.type === 'ACCESSORY' ? form.material.trim() || null : null,
     volumeMl:
-      form.type === 'SKINCARE' && form.volumeMl
-        ? Number(form.volumeMl)
-        : null,
-    sizeLabel:
-      form.type === 'SKINCARE' ? form.sizeLabel.trim() || null : null,
+      form.type === 'SKINCARE' && form.volumeMl ? Number(form.volumeMl) : null,
+    sizeLabel: form.type === 'SKINCARE' ? form.sizeLabel.trim() || null : null,
     formulation:
       form.type === 'SKINCARE' ? form.formulation.trim() || null : null,
     priceAdjustment: Number(form.priceAdjustment || 0),
@@ -245,10 +229,24 @@ function variantFormFrom(variant: AdminVariant): VariantForm {
   };
 }
 
+const PANEL_TEXT: Record<Panel, { title: string; subtitle: string }> = {
+  products: {
+    title: 'Products',
+    subtitle: 'Edit products, their variants and their photos.',
+  },
+  categories: {
+    title: 'Categories',
+    subtitle: 'Inactive categories are hidden from the shop.',
+  },
+  product: { title: 'Product', subtitle: 'Prices are in EGP.' },
+  variants: { title: 'Variants & images', subtitle: 'Loading product' },
+};
+
 export function AdminCatalog() {
   const { theme } = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const loadCategories = useCallback(() => adminCatalogApi.categories(), []);
+  const [panel, setPanel] = useState<Panel>('products');
   const [page, setPage] = useState(0);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -277,11 +275,8 @@ export function AdminCatalog() {
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(
     null,
   );
-  const [productForm, setProductForm] =
-    useState<ProductForm>(EMPTY_PRODUCT);
-  const [editingProductId, setEditingProductId] = useState<number | null>(
-    null,
-  );
+  const [productForm, setProductForm] = useState<ProductForm>(EMPTY_PRODUCT);
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<number | null>(
     null,
   );
@@ -292,8 +287,7 @@ export function AdminCatalog() {
   const [confirmImageId, setConfirmImageId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { error, notice, setError, setNotice, scrollToTop } = useFeedback();
 
   const loadSelectedProduct = useCallback(
     () =>
@@ -304,9 +298,6 @@ export function AdminCatalog() {
   );
   const selectedProductState = useApiResource(loadSelectedProduct);
   const selectedProduct = selectedProductState.data;
-  const selectedVariant = selectedProduct?.variants?.find(
-    (variant) => variant.variantItemId === imageVariantId,
-  );
   const loadImages = useCallback(
     () =>
       selectedProductId === null || imageVariantId === null
@@ -340,6 +331,28 @@ export function AdminCatalog() {
     ],
     [categories],
   );
+
+  function changeProduct(key: keyof ProductForm, value: string) {
+    setProductForm((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function changeImage(
+    key: 'imageUrl' | 'altText' | 'displayOrder',
+    value: string,
+  ) {
+    setImageForm((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function changeCategory(key: keyof CategoryForm, value: string) {
+    setCategoryForm((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function openPanel(next: Panel) {
+    setPanel(next);
+    setError('');
+    setNotice('');
+    scrollToTop();
+  }
 
   function reportError(requestError: unknown) {
     setNotice('');
@@ -423,11 +436,7 @@ export function AdminCatalog() {
   function editProduct(product: AdminProduct) {
     setEditingProductId(product.id);
     setProductForm(productFormFrom(product));
-    setSelectedProductId(product.id);
-    setVariantForm(null);
-    setImageVariantId(null);
-    setError('');
-    setNotice('');
+    openPanel('product');
   }
 
   function resetProduct() {
@@ -462,17 +471,11 @@ export function AdminCatalog() {
       setError('Clothing requires a type, size, and color.');
       return;
     }
-    if (
-      productForm.type === 'ACCESSORY' &&
-      !productForm.accessoryType.trim()
-    ) {
+    if (productForm.type === 'ACCESSORY' && !productForm.accessoryType.trim()) {
       setError('Accessory type is required.');
       return;
     }
-    if (
-      productForm.type === 'SKINCARE' &&
-      !productForm.skincareType.trim()
-    ) {
+    if (productForm.type === 'SKINCARE' && !productForm.skincareType.trim()) {
       setError('Skincare type is required.');
       return;
     }
@@ -491,8 +494,9 @@ export function AdminCatalog() {
         reportSuccess('Product created with its first variant.');
       }
       resetProduct();
+      setPanel('products');
+      scrollToTop();
       productsState.reload();
-      if (selectedProductId !== null) selectedProductState.reload();
     } catch (requestError) {
       reportError(requestError);
     } finally {
@@ -506,9 +510,7 @@ export function AdminCatalog() {
     try {
       await adminCatalogApi.setProductActive(product.id, !product.active);
       productsState.reload();
-      reportSuccess(
-        `Product ${product.active ? 'deactivated' : 'activated'}.`,
-      );
+      reportSuccess(`Product ${product.active ? 'deactivated' : 'activated'}.`);
     } catch (requestError) {
       reportError(requestError);
     } finally {
@@ -566,9 +568,7 @@ export function AdminCatalog() {
       );
       selectedProductState.reload();
       productsState.reload();
-      reportSuccess(
-        `Variant ${variant.active ? 'deactivated' : 'activated'}.`,
-      );
+      reportSuccess(`Variant ${variant.active ? 'deactivated' : 'activated'}.`);
     } catch (requestError) {
       reportError(requestError);
     } finally {
@@ -686,13 +686,173 @@ export function AdminCatalog() {
     });
   }
 
+  // Editing a category happens in place of its row; otherwise this adds a new one.
+  const categoryFields = (
+    <>
+      <SectionTitle
+        title={editingCategoryId === null ? 'Add a category' : 'Edit category'}
+      />
+      <TextField
+        label="Category name"
+        value={categoryForm.name}
+        onChangeText={(value) => changeCategory('name', value)}
+        maxLength={100}
+      />
+      <SelectField
+        label="Parent category"
+        value={categoryForm.parentCategoryId}
+        onChange={(value) => changeCategory('parentCategoryId', value)}
+        options={parentOptions}
+      />
+      <View style={styles.actionRow}>
+        <Button
+          title={editingCategoryId !== null ? 'Save category' : 'Add category'}
+          busy={busy}
+          onPress={() => void saveCategory()}
+        />
+        {editingCategoryId !== null ? (
+          <Button
+            title="Cancel"
+            variant="ghost"
+            onPress={() => {
+              setEditingCategoryId(null);
+              setCategoryForm(EMPTY_CATEGORY);
+            }}
+          />
+        ) : null}
+      </View>
+    </>
+  );
+
+  const variantEditor = variantForm ? (
+    <View style={styles.formBlock}>
+      <SectionTitle
+        title={
+          variantForm.variantItemId === null ? 'Add variant' : 'Edit variant'
+        }
+      />
+      <VariantFields form={variantForm} setForm={setVariantForm} />
+      <Button
+        title="Save variant"
+        busy={busy}
+        onPress={() => void saveVariant()}
+      />
+      <Button
+        title="Cancel"
+        variant="ghost"
+        onPress={() => setVariantForm(null)}
+      />
+    </View>
+  ) : null;
+
+  const imageEditor = (
+    <View style={styles.formBlock}>
+      <SectionTitle title="Images" />
+      {imagesState.error ? (
+        <ErrorState message={imagesState.error} onRetry={imagesState.reload} />
+      ) : null}
+      {(imagesState.data ?? []).map((image) => (
+        <View key={image.id} style={styles.listItem}>
+          <ProductImage
+            uri={image.imageUrl}
+            label={image.altText || 'Product image'}
+            style={styles.thumbnail}
+          />
+          <Text style={styles.itemTitle}>
+            {image.main ? 'Main image' : `Image order ${image.displayOrder}`}
+          </Text>
+          <Text style={styles.muted} numberOfLines={2}>
+            {image.imageUrl}
+          </Text>
+          {image.altText ? (
+            <Text style={styles.muted}>{image.altText}</Text>
+          ) : null}
+          <View style={styles.actionRow}>
+            <Button
+              title="Edit image"
+              variant="secondary"
+              onPress={() => editImage(image)}
+            />
+            {confirmImageId === image.id ? (
+              <Button
+                title="Confirm remove"
+                variant="danger"
+                busy={busyId === `image-${image.id}`}
+                onPress={() => void removeImage(image.id)}
+              />
+            ) : (
+              <Button
+                title="Remove"
+                variant="ghost"
+                onPress={() => setConfirmImageId(image.id)}
+              />
+            )}
+          </View>
+        </View>
+      ))}
+      <TextField
+        label="Image URL"
+        value={imageForm.imageUrl}
+        onChangeText={(value) => changeImage('imageUrl', value)}
+        keyboardType="url"
+        autoCapitalize="none"
+        maxLength={2048}
+      />
+      <TextField
+        label="Alt text"
+        value={imageForm.altText}
+        onChangeText={(value) => changeImage('altText', value)}
+        maxLength={255}
+      />
+      <TextField
+        label="Display order"
+        value={imageForm.displayOrder}
+        onChangeText={(value) => changeImage('displayOrder', value)}
+        keyboardType="number-pad"
+      />
+      <Checkbox
+        label="Use as the main image"
+        checked={imageForm.main}
+        onChange={(main) => setImageForm((previous) => ({ ...previous, main }))}
+      />
+      <Button
+        title={editingImageId !== null ? 'Save image' : 'Add image'}
+        busy={busy}
+        onPress={() => void saveImage()}
+      />
+      {editingImageId !== null ? (
+        <Button
+          title="Cancel image edit"
+          variant="ghost"
+          onPress={() => {
+            setEditingImageId(null);
+            setImageForm(EMPTY_IMAGE);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+
   return (
-    <AdminFrame
-      title="Catalog management"
-      subtitle="Manage categories, products, variants, and catalog images."
+    <ScreenFrame
+      title={PANEL_TEXT[panel].title}
+      subtitle={
+        panel === 'variants' && selectedProduct
+          ? selectedProduct.name
+          : PANEL_TEXT[panel].subtitle
+      }
+      error={error}
+      notice={notice}
     >
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
+      {panel !== 'products' ? (
+        <TextLink
+          label="Back to products"
+          onPress={() => {
+            resetProduct();
+            openPanel('products');
+          }}
+        />
+      ) : null}
       {categoriesState.error ? (
         <ErrorState
           message={`Categories: ${categoriesState.error}`}
@@ -705,648 +865,458 @@ export function AdminCatalog() {
           onRetry={productsState.reload}
         />
       ) : null}
-      <Card>
-        <PageTitle title="Categories" subtitle="Create, edit, or deactivate categories." />
-        <TextField
-          label="Category name"
-          value={categoryForm.name}
-          onChangeText={(value) =>
-            setCategoryForm((previous) => ({ ...previous, name: value }))
-          }
-          maxLength={100}
-        />
-        <SelectField
-          label="Parent category"
-          value={categoryForm.parentCategoryId}
-          onChange={(value) =>
-            setCategoryForm((previous) => ({
-              ...previous,
-              parentCategoryId: value,
-            }))
-          }
-          options={parentOptions}
-        />
-        <View style={styles.actionRow}>
-          <Button
-            title={editingCategoryId !== null ? 'Save category' : 'Add category'}
-            busy={busy}
-            onPress={() => void saveCategory()}
-          />
-          {editingCategoryId !== null ? (
+      {panel === 'products' ? (
+        <Card>
+          <View style={styles.actionRow}>
             <Button
-              title="Cancel"
-              variant="ghost"
+              title="New product"
               onPress={() => {
-                setEditingCategoryId(null);
-                setCategoryForm(EMPTY_CATEGORY);
+                resetProduct();
+                openPanel('product');
               }}
             />
-          ) : null}
-        </View>
-        {categories.map((category) => (
-          <View key={category.id} style={styles.listItem}>
-            <Text style={styles.itemTitle}>{category.name}</Text>
-            <Text style={styles.muted}>
-              {category.parentCategoryId
-                ? `Parent #${category.parentCategoryId}`
-                : 'Top level'}{' '}
-              · {category.active ? 'Active' : 'Inactive'}
-            </Text>
-            <View style={styles.actionRow}>
-              <Button
-                title="Edit"
-                variant="secondary"
-                onPress={() => editCategory(category)}
-              />
-              <Button
-                title={category.active ? 'Deactivate' : 'Activate'}
-                variant="ghost"
-                busy={busyId === `category-${category.id}`}
-                onPress={() => void toggleCategory(category)}
-              />
-            </View>
+            <Button
+              title="Categories"
+              variant="secondary"
+              onPress={() => openPanel('categories')}
+            />
           </View>
-        ))}
-      </Card>
-
-      <Card>
-        <View style={styles.heading}>
-          <PageTitle
-            title={`Products · ${products.total}`}
-            subtitle="Filter this page and manage product details."
-          />
-          <Button
-            title="New product"
-            variant="secondary"
-            onPress={() => {
-              resetProduct();
-              setSelectedProductId(null);
+          <SelectField
+            label="Category"
+            value={categoryFilter}
+            onChange={(value) => {
+              setPage(0);
+              setCategoryFilter(value);
             }}
+            options={[
+              { value: '', label: 'All categories' },
+              ...categories.map((category) => ({
+                value: String(category.id),
+                label: category.name,
+              })),
+            ]}
           />
-        </View>
-        <SelectField
-          label="Category"
-          value={categoryFilter}
-          onChange={(value) => {
-            setPage(0);
-            setCategoryFilter(value);
-          }}
-          options={[
-            { value: '', label: 'All categories' },
-            ...categories.map((category) => ({
-              value: String(category.id),
-              label: category.name,
-            })),
-          ]}
-        />
-        <SelectField
-          label="Product type"
-          value={typeFilter}
-          onChange={(value) => {
-            setPage(0);
-            setTypeFilter(value);
-          }}
-          options={[
-            { value: '', label: 'All types' },
-            ...PRODUCT_TYPES.map((value) => ({
-              value,
-              label: prettyStatus(value),
-            })),
-          ]}
-        />
-        <SelectField
-          label="Status"
-          value={activeFilter}
-          onChange={(value) => {
-            setPage(0);
-            setActiveFilter(value);
-          }}
-          options={[
-            { value: '', label: 'All statuses' },
-            { value: 'true', label: 'Active' },
-            { value: 'false', label: 'Inactive' },
-          ]}
-        />
-        {!productsState.loading &&
-        !productsState.error &&
-        products.items.length === 0 ? (
-          <EmptyState
-            title="No products found"
-            description="Create a product or change the filters."
+          <SelectField
+            label="Product type"
+            value={typeFilter}
+            onChange={(value) => {
+              setPage(0);
+              setTypeFilter(value);
+            }}
+            options={[
+              { value: '', label: 'All types' },
+              ...PRODUCT_TYPES.map((value) => ({
+                value,
+                label: prettyStatus(value),
+              })),
+            ]}
           />
-        ) : null}
-        {products.items.map((product) => (
-          <View key={product.id} style={styles.listItem}>
-            <Text style={styles.itemTitle}>{product.name}</Text>
-            <Text style={styles.muted}>
-              {prettyStatus(product.type)} · {product.categoryName || 'Uncategorized'} ·{' '}
-              {formatMoney(product.basePrice)} · {product.variants?.length ?? 0}{' '}
-              variants
-            </Text>
-            <Text style={styles.muted}>
-              {product.active ? 'Active' : 'Inactive'}
-            </Text>
-            <View style={styles.actionRow}>
-              <Button
-                title="Edit"
-                variant="secondary"
-                onPress={() => editProduct(product)}
-              />
-              <Button
-                title={
-                  selectedProductId === product.id
-                    ? 'Variants selected'
-                    : 'Manage variants'
-                }
-                variant="secondary"
-                busy={
-                  selectedProductId === product.id &&
-                  selectedProductState.loading
-                }
-                onPress={() => {
-                  setSelectedProductId(product.id);
-                  setVariantForm(null);
-                  setImageVariantId(null);
-                }}
-              />
-              <Button
-                title={product.active ? 'Deactivate' : 'Activate'}
-                variant="ghost"
-                busy={busyId === `product-${product.id}`}
-                onPress={() => void toggleProduct(product)}
-              />
-            </View>
-          </View>
-        ))}
-        <Pagination
-          page={products.page}
-          totalPages={products.totalPages}
-          onChange={(value) => {
-            setPage(value);
-            setSelectedProductId(null);
-          }}
-        />
-      </Card>
-
-      <Card>
-        <PageTitle
-          title={editingProductId !== null ? 'Edit product' : 'Create product'}
-          subtitle="Product type cannot be changed after creation. Prices are entered in EGP."
-        />
-        <SelectField
-          label="Product type"
-          value={productForm.type}
-          disabled={editingProductId !== null}
-          onChange={(value) =>
-            setProductForm({
-              ...EMPTY_PRODUCT,
-              type: isProductType(value) ? value : 'CLOTHING',
-            })
-          }
-          options={PRODUCT_TYPES.map((value) => ({
-            value,
-            label: prettyStatus(value),
-          }))}
-        />
-        <SelectField
-          label="Category"
-          value={productForm.categoryId}
-          onChange={(value) =>
-            setProductForm((previous) => ({ ...previous, categoryId: value }))
-          }
-          options={categoryOptions}
-        />
-        <TextField
-          label="Product name"
-          value={productForm.name}
-          onChangeText={(value) =>
-            setProductForm((previous) => ({ ...previous, name: value }))
-          }
-          maxLength={200}
-        />
-        <TextField
-          label="Base price (EGP)"
-          value={productForm.basePrice}
-          onChangeText={(value) =>
-            setProductForm((previous) => ({ ...previous, basePrice: value }))
-          }
-          keyboardType="decimal-pad"
-        />
-        {editingProductId === null ? (
-          <TextField
-            label="First variant price adjustment"
-            value={productForm.priceAdjustment}
-            onChangeText={(value) =>
-              setProductForm((previous) => ({
-                ...previous,
-                priceAdjustment: value,
-              }))
-            }
-            keyboardType="decimal-pad"
+          <SelectField
+            label="Status"
+            value={activeFilter}
+            onChange={(value) => {
+              setPage(0);
+              setActiveFilter(value);
+            }}
+            options={[
+              { value: '', label: 'All statuses' },
+              { value: 'true', label: 'Active' },
+              { value: 'false', label: 'Inactive' },
+            ]}
           />
-        ) : null}
-        {productForm.type === 'CLOTHING' ? (
-          <>
-            <TextField
-              label="Clothing type"
-              value={productForm.clothingType}
-              onChangeText={(value) =>
-                setProductForm((previous) => ({
-                  ...previous,
-                  clothingType: value,
-                }))
-              }
-              maxLength={80}
-            />
-            <TextField
-              label="Material"
-              value={productForm.material}
-              onChangeText={(value) =>
-                setProductForm((previous) => ({
-                  ...previous,
-                  material: value,
-                }))
-              }
-              maxLength={120}
-            />
-            {editingProductId === null ? (
-              <>
-                <TextField
-                  label="First variant size"
-                  value={productForm.size}
-                  onChangeText={(value) =>
-                    setProductForm((previous) => ({
-                      ...previous,
-                      size: value,
-                    }))
-                  }
-                  maxLength={30}
-                />
-                <TextField
-                  label="First variant color"
-                  value={productForm.color}
-                  onChangeText={(value) =>
-                    setProductForm((previous) => ({
-                      ...previous,
-                      color: value,
-                    }))
-                  }
-                  maxLength={60}
-                />
-              </>
-            ) : null}
-          </>
-        ) : null}
-        {productForm.type === 'ACCESSORY' ? (
-          <>
-            <TextField
-              label="Accessory type"
-              value={productForm.accessoryType}
-              onChangeText={(value) =>
-                setProductForm((previous) => ({
-                  ...previous,
-                  accessoryType: value,
-                }))
-              }
-              maxLength={80}
-            />
-            <TextField
-              label="Material"
-              value={productForm.material}
-              onChangeText={(value) =>
-                setProductForm((previous) => ({
-                  ...previous,
-                  material: value,
-                }))
-              }
-              maxLength={120}
-            />
-            {editingProductId === null ? (
-              <TextField
-                label="First variant color (optional)"
-                value={productForm.color}
-                onChangeText={(value) =>
-                  setProductForm((previous) => ({ ...previous, color: value }))
-                }
-                maxLength={60}
-              />
-            ) : null}
-          </>
-        ) : null}
-        {productForm.type === 'SKINCARE' ? (
-          <>
-            <TextField
-              label="Skincare type"
-              value={productForm.skincareType}
-              onChangeText={(value) =>
-                setProductForm((previous) => ({
-                  ...previous,
-                  skincareType: value,
-                }))
-              }
-              maxLength={80}
-            />
-            <TextField
-              label="Skin type"
-              value={productForm.skinType}
-              onChangeText={(value) =>
-                setProductForm((previous) => ({
-                  ...previous,
-                  skinType: value,
-                }))
-              }
-              maxLength={100}
-            />
-            {editingProductId === null ? (
-              <>
-                <TextField
-                  label="First variant volume (ml)"
-                  value={productForm.volumeMl}
-                  onChangeText={(value) =>
-                    setProductForm((previous) => ({
-                      ...previous,
-                      volumeMl: value,
-                    }))
-                  }
-                  keyboardType="decimal-pad"
-                />
-                <TextField
-                  label="First variant size label"
-                  value={productForm.sizeLabel}
-                  onChangeText={(value) =>
-                    setProductForm((previous) => ({
-                      ...previous,
-                      sizeLabel: value,
-                    }))
-                  }
-                  maxLength={40}
-                />
-                <TextField
-                  label="First variant formulation"
-                  value={productForm.formulation}
-                  onChangeText={(value) =>
-                    setProductForm((previous) => ({
-                      ...previous,
-                      formulation: value,
-                    }))
-                  }
-                  maxLength={120}
-                />
-              </>
-            ) : null}
-          </>
-        ) : null}
-        {editingProductId === null ? (
-          <TextField
-            label="First variant description"
-            value={productForm.additionalDescription}
-            onChangeText={(value) =>
-              setProductForm((previous) => ({
-                ...previous,
-                additionalDescription: value,
-              }))
-            }
-            maxLength={1000}
-          />
-        ) : null}
-        <TextField
-          label="Short description"
-          value={productForm.description}
-          onChangeText={(value) =>
-            setProductForm((previous) => ({
-              ...previous,
-              description: value,
-            }))
-          }
-          maxLength={1000}
-          multiline
-        />
-        <TextField
-          label="Details"
-          value={productForm.details}
-          onChangeText={(value) =>
-            setProductForm((previous) => ({ ...previous, details: value }))
-          }
-          multiline
-        />
-        <View style={styles.actionRow}>
-          <Button
-            title={editingProductId !== null ? 'Save product' : 'Create product'}
-            busy={busy}
-            onPress={() => void saveProduct()}
-          />
-          {editingProductId !== null ? (
-            <Button title="Cancel edit" variant="ghost" onPress={resetProduct} />
+          <Text style={styles.muted}>
+            {products.total} {products.total === 1 ? 'product' : 'products'}
+          </Text>
+          {productsState.loading && !productsState.data ? (
+            <LoadingState label="Loading products" />
           ) : null}
-        </View>
-      </Card>
-
-      {selectedProduct ? (
-        <Card>
-          <PageTitle
-            title={`Variants & images · ${selectedProduct.name}`}
-            subtitle="Manage stock options and their product images."
-          />
-          {selectedProduct.variants?.map((variant) => (
-            <View key={variant.variantItemId} style={styles.listItem}>
-              <Text style={styles.itemTitle}>{variantLabel(variant)}</Text>
+          {!productsState.loading &&
+          !productsState.error &&
+          products.items.length === 0 ? (
+            <EmptyState
+              title="No products found"
+              description="Create a product or change the filters."
+            />
+          ) : null}
+          {products.items.map((product) => (
+            <View key={product.id} style={styles.listItem}>
+              <View style={styles.itemHeading}>
+                <Text style={styles.itemTitle}>{product.name}</Text>
+                <Badge
+                  label={product.active ? 'Active' : 'Inactive'}
+                  tone={product.active ? 'success' : 'neutral'}
+                />
+              </View>
               <Text style={styles.muted}>
-                ID {variant.variantItemId} · {variant.stockQuantity} in stock ·{' '}
-                {formatMoney(variant.regularPrice)}
-              </Text>
-              <Text style={styles.muted}>
-                {variant.active ? 'Active' : 'Inactive'}
-                {variant.defaultVariant ? ' · Default' : ''}
+                {prettyStatus(product.type)} ·{' '}
+                {product.categoryName || 'Uncategorized'} ·{' '}
+                {formatMoney(product.basePrice)} ·{' '}
+                {product.variants?.length ?? 0}{' '}
+                {product.variants?.length === 1 ? 'variant' : 'variants'}
               </Text>
               <View style={styles.actionRow}>
                 <Button
                   title="Edit"
                   variant="secondary"
-                  onPress={() => editVariant(variant)}
-                />
-                {!variant.defaultVariant ? (
-                  <Button
-                    title="Make default"
-                    variant="secondary"
-                    busy={busyId === `variant-${variant.variantItemId}`}
-                    onPress={() => void setDefaultVariant(variant)}
-                  />
-                ) : null}
-                <Button
-                  title={variant.active ? 'Deactivate' : 'Activate'}
-                  variant="ghost"
-                  busy={busyId === `variant-${variant.variantItemId}`}
-                  onPress={() => void toggleVariant(variant)}
+                  onPress={() => editProduct(product)}
                 />
                 <Button
-                  title={
-                    imageVariantId === variant.variantItemId
-                      ? 'Images selected'
-                      : 'Manage images'
-                  }
+                  title="Variants & images"
                   variant="secondary"
                   onPress={() => {
-                    setImageVariantId(variant.variantItemId);
-                    setEditingImageId(null);
-                    setImageForm(EMPTY_IMAGE);
+                    setSelectedProductId(product.id);
+                    setVariantForm(null);
+                    setImageVariantId(null);
+                    openPanel('variants');
                   }}
+                />
+                <Button
+                  title={product.active ? 'Deactivate' : 'Activate'}
+                  variant="ghost"
+                  busy={busyId === `product-${product.id}`}
+                  onPress={() => void toggleProduct(product)}
                 />
               </View>
             </View>
           ))}
-          {selectedProduct.variants?.length === 0 ? (
-            <Text style={styles.muted}>No variants have been added.</Text>
+          <Pagination
+            page={products.page}
+            totalPages={products.totalPages}
+            onChange={setPage}
+            scrollsToTop
+          />
+        </Card>
+      ) : null}
+      {panel === 'categories' ? (
+        <Card>
+          {editingCategoryId === null ? categoryFields : null}
+          {categories.map((category) =>
+            category.id === editingCategoryId ? (
+              <View key={category.id} style={styles.formBlock}>
+                {categoryFields}
+              </View>
+            ) : (
+              <View key={category.id} style={styles.listItem}>
+                <View style={styles.itemHeading}>
+                  <Text style={styles.itemTitle}>{category.name}</Text>
+                  <Badge
+                    label={category.active ? 'Active' : 'Inactive'}
+                    tone={category.active ? 'success' : 'neutral'}
+                  />
+                </View>
+                <Text style={styles.muted}>
+                  {category.parentCategoryId
+                    ? `In ${categories.find((parent) => parent.id === category.parentCategoryId)?.name ?? `#${category.parentCategoryId}`}`
+                    : 'Top level'}
+                </Text>
+                <View style={styles.actionRow}>
+                  <Button
+                    title="Edit"
+                    variant="secondary"
+                    onPress={() => editCategory(category)}
+                  />
+                  <Button
+                    title={category.active ? 'Deactivate' : 'Activate'}
+                    variant="ghost"
+                    busy={busyId === `category-${category.id}`}
+                    onPress={() => void toggleCategory(category)}
+                  />
+                </View>
+              </View>
+            ),
+          )}
+        </Card>
+      ) : null}
+      {panel === 'product' ? (
+        <Card>
+          <SectionTitle
+            title={
+              editingProductId !== null ? 'Edit product' : 'Create product'
+            }
+            subtitle={
+              editingProductId !== null
+                ? undefined
+                : 'The product type cannot be changed later.'
+            }
+          />
+          <SelectField
+            label="Product type"
+            value={productForm.type}
+            disabled={editingProductId !== null}
+            onChange={(value) =>
+              setProductForm({
+                ...EMPTY_PRODUCT,
+                type: isProductType(value) ? value : 'CLOTHING',
+              })
+            }
+            options={PRODUCT_TYPES.map((value) => ({
+              value,
+              label: prettyStatus(value),
+            }))}
+          />
+          <SelectField
+            label="Category"
+            value={productForm.categoryId}
+            onChange={(value) => changeProduct('categoryId', value)}
+            options={categoryOptions}
+          />
+          <TextField
+            label="Product name"
+            value={productForm.name}
+            onChangeText={(value) => changeProduct('name', value)}
+            maxLength={200}
+          />
+          <TextField
+            label="Base price (EGP)"
+            value={productForm.basePrice}
+            onChangeText={(value) => changeProduct('basePrice', value)}
+            keyboardType="decimal-pad"
+          />
+          {editingProductId === null ? (
+            <TextField
+              label="First variant price adjustment"
+              value={productForm.priceAdjustment}
+              onChangeText={(value) => changeProduct('priceAdjustment', value)}
+              keyboardType="decimal-pad"
+            />
           ) : null}
-          {variantForm ? (
-            <View style={styles.formBlock}>
-              <PageTitle
-                title={
-                  variantForm.variantItemId === null
-                    ? 'Add variant'
-                    : 'Edit variant'
-                }
+          {productForm.type === 'CLOTHING' ? (
+            <>
+              <TextField
+                label="Clothing type"
+                value={productForm.clothingType}
+                onChangeText={(value) => changeProduct('clothingType', value)}
+                maxLength={80}
               />
-              <VariantFields
-                form={variantForm}
-                setForm={setVariantForm}
+              <TextField
+                label="Material"
+                value={productForm.material}
+                onChangeText={(value) => changeProduct('material', value)}
+                maxLength={120}
               />
-              <Button
-                title="Save variant"
-                busy={busy}
-                onPress={() => void saveVariant()}
+              {editingProductId === null ? (
+                <>
+                  <TextField
+                    label="First variant size"
+                    value={productForm.size}
+                    onChangeText={(value) => changeProduct('size', value)}
+                    maxLength={30}
+                  />
+                  <TextField
+                    label="First variant color"
+                    value={productForm.color}
+                    onChangeText={(value) => changeProduct('color', value)}
+                    maxLength={60}
+                  />
+                </>
+              ) : null}
+            </>
+          ) : null}
+          {productForm.type === 'ACCESSORY' ? (
+            <>
+              <TextField
+                label="Accessory type"
+                value={productForm.accessoryType}
+                onChangeText={(value) => changeProduct('accessoryType', value)}
+                maxLength={80}
               />
+              <TextField
+                label="Material"
+                value={productForm.material}
+                onChangeText={(value) => changeProduct('material', value)}
+                maxLength={120}
+              />
+              {editingProductId === null ? (
+                <TextField
+                  label="First variant color (optional)"
+                  value={productForm.color}
+                  onChangeText={(value) => changeProduct('color', value)}
+                  maxLength={60}
+                />
+              ) : null}
+            </>
+          ) : null}
+          {productForm.type === 'SKINCARE' ? (
+            <>
+              <TextField
+                label="Skincare type"
+                value={productForm.skincareType}
+                onChangeText={(value) => changeProduct('skincareType', value)}
+                maxLength={80}
+              />
+              <TextField
+                label="Skin type"
+                value={productForm.skinType}
+                onChangeText={(value) => changeProduct('skinType', value)}
+                maxLength={100}
+              />
+              {editingProductId === null ? (
+                <>
+                  <TextField
+                    label="First variant volume (ml)"
+                    value={productForm.volumeMl}
+                    onChangeText={(value) => changeProduct('volumeMl', value)}
+                    keyboardType="decimal-pad"
+                  />
+                  <TextField
+                    label="First variant size label"
+                    value={productForm.sizeLabel}
+                    onChangeText={(value) => changeProduct('sizeLabel', value)}
+                    maxLength={40}
+                  />
+                  <TextField
+                    label="First variant formulation"
+                    value={productForm.formulation}
+                    onChangeText={(value) =>
+                      changeProduct('formulation', value)
+                    }
+                    maxLength={120}
+                  />
+                </>
+              ) : null}
+            </>
+          ) : null}
+          {editingProductId === null ? (
+            <TextField
+              label="First variant description"
+              value={productForm.additionalDescription}
+              onChangeText={(value) =>
+                changeProduct('additionalDescription', value)
+              }
+              maxLength={1000}
+            />
+          ) : null}
+          <TextField
+            label="Short description"
+            value={productForm.description}
+            onChangeText={(value) => changeProduct('description', value)}
+            maxLength={1000}
+            multiline
+          />
+          <TextField
+            label="Details"
+            value={productForm.details}
+            onChangeText={(value) => changeProduct('details', value)}
+            multiline
+          />
+          <View style={styles.actionRow}>
+            <Button
+              title={
+                editingProductId !== null ? 'Save product' : 'Create product'
+              }
+              busy={busy}
+              onPress={() => void saveProduct()}
+            />
+            {editingProductId !== null ? (
               <Button
                 title="Cancel"
                 variant="ghost"
-                onPress={() => setVariantForm(null)}
+                onPress={() => {
+                  resetProduct();
+                  openPanel('products');
+                }}
               />
-            </View>
-          ) : (
-            <Button
-              title="Add variant"
-              variant="secondary"
-              onPress={() => setVariantForm(EMPTY_VARIANT)}
-            />
-          )}
-          {imageVariantId !== null && selectedVariant ? (
-            <View style={styles.formBlock}>
-              <PageTitle
-                title={`Images for ${variantLabel(selectedVariant)}`}
-                subtitle={`Variant #${imageVariantId}`}
-              />
-              {imagesState.error ? (
-                <ErrorState
-                  message={imagesState.error}
-                  onRetry={imagesState.reload}
-                />
-              ) : null}
-              {(imagesState.data ?? []).map((image) => (
-                <View key={image.id} style={styles.listItem}>
-                  <Text style={styles.itemTitle}>
-                    {image.main ? 'Main image' : `Image order ${image.displayOrder}`}
+            ) : null}
+          </View>
+        </Card>
+      ) : null}
+      {panel === 'variants' ? (
+        <>
+          {selectedProduct?.id === selectedProductId && selectedProduct ? (
+            <Card>
+              {selectedProduct.variants?.map((variant) => (
+                <View key={variant.variantItemId} style={styles.listItem}>
+                  <View style={styles.itemHeading}>
+                    <Text style={styles.itemTitle}>
+                      {variantLabel(variant)}
+                    </Text>
+                    <Badge
+                      label={
+                        !variant.active
+                          ? 'Inactive'
+                          : variant.defaultVariant
+                            ? 'Default'
+                            : 'Active'
+                      }
+                      tone={variant.active ? 'success' : 'neutral'}
+                    />
+                  </View>
+                  <Text style={styles.muted}>
+                    {formatMoney(variant.regularPrice)}, {variant.stockQuantity}{' '}
+                    in stock, ID {variant.variantItemId}
                   </Text>
-                  <Text style={styles.muted} numberOfLines={2}>
-                    {image.imageUrl}
-                  </Text>
-                  {image.altText ? (
-                    <Text style={styles.muted}>{image.altText}</Text>
-                  ) : null}
                   <View style={styles.actionRow}>
                     <Button
-                      title="Edit image"
+                      title="Edit"
                       variant="secondary"
-                      onPress={() => editImage(image)}
+                      onPress={() => editVariant(variant)}
                     />
-                    {confirmImageId === image.id ? (
+                    {!variant.defaultVariant ? (
                       <Button
-                        title="Confirm remove"
-                        busy={busyId === `image-${image.id}`}
-                        onPress={() => void removeImage(image.id)}
+                        title="Make default"
+                        variant="secondary"
+                        busy={busyId === `variant-${variant.variantItemId}`}
+                        onPress={() => void setDefaultVariant(variant)}
                       />
-                    ) : (
-                      <Button
-                        title="Remove"
-                        variant="ghost"
-                        onPress={() => setConfirmImageId(image.id)}
-                      />
-                    )}
+                    ) : null}
+                    <Button
+                      title={variant.active ? 'Deactivate' : 'Activate'}
+                      variant="ghost"
+                      busy={busyId === `variant-${variant.variantItemId}`}
+                      onPress={() => void toggleVariant(variant)}
+                    />
+                    <Button
+                      title={
+                        imageVariantId === variant.variantItemId
+                          ? 'Close images'
+                          : 'Images'
+                      }
+                      variant="secondary"
+                      onPress={() => {
+                        setImageVariantId(
+                          imageVariantId === variant.variantItemId
+                            ? null
+                            : variant.variantItemId,
+                        );
+                        setVariantForm(null);
+                        setConfirmImageId(null);
+                        setEditingImageId(null);
+                        setImageForm(EMPTY_IMAGE);
+                      }}
+                    />
                   </View>
+                  {variantForm?.variantItemId === variant.variantItemId
+                    ? variantEditor
+                    : null}
+                  {imageVariantId === variant.variantItemId
+                    ? imageEditor
+                    : null}
                 </View>
               ))}
-              <TextField
-                label="Image URL"
-                value={imageForm.imageUrl}
-                onChangeText={(value) =>
-                  setImageForm((previous) => ({
-                    ...previous,
-                    imageUrl: value,
-                  }))
-                }
-                keyboardType="url"
-                autoCapitalize="none"
-                maxLength={2048}
-              />
-              <TextField
-                label="Alt text"
-                value={imageForm.altText}
-                onChangeText={(value) =>
-                  setImageForm((previous) => ({
-                    ...previous,
-                    altText: value,
-                  }))
-                }
-                maxLength={255}
-              />
-              <TextField
-                label="Display order"
-                value={imageForm.displayOrder}
-                onChangeText={(value) =>
-                  setImageForm((previous) => ({
-                    ...previous,
-                    displayOrder: value,
-                  }))
-                }
-                keyboardType="number-pad"
-              />
-              <Button
-                title={
-                  imageForm.main
-                    ? '✓ Set as main image'
-                    : 'Set as main image'
-                }
-                variant="secondary"
-                onPress={() =>
-                  setImageForm((previous) => ({
-                    ...previous,
-                    main: !previous.main,
-                  }))
-                }
-              />
-              <Button
-                title={editingImageId !== null ? 'Save image' : 'Add image'}
-                busy={busy}
-                onPress={() => void saveImage()}
-              />
-              {editingImageId !== null ? (
-                <Button
-                  title="Cancel image edit"
-                  variant="ghost"
-                  onPress={() => {
-                    setEditingImageId(null);
-                    setImageForm(EMPTY_IMAGE);
-                  }}
-                />
+              {selectedProduct.variants?.length === 0 ? (
+                <Text style={styles.muted}>No variants have been added.</Text>
               ) : null}
-            </View>
-          ) : null}
-        </Card>
-      ) : selectedProductState.error ? (
-        <ErrorState
-          message={selectedProductState.error}
-          onRetry={selectedProductState.reload}
-        />
+              {variantForm?.variantItemId === null ? (
+                variantEditor
+              ) : (
+                <Button
+                  title="Add variant"
+                  variant="secondary"
+                  onPress={() => setVariantForm(EMPTY_VARIANT)}
+                />
+              )}
+            </Card>
+          ) : selectedProductState.error ? (
+            <ErrorState
+              message={selectedProductState.error}
+              onRetry={selectedProductState.reload}
+            />
+          ) : (
+            <LoadingState label="Loading product" />
+          )}
+        </>
       ) : null}
-    </AdminFrame>
+    </ScreenFrame>
   );
 }
 
@@ -1355,12 +1325,14 @@ function VariantFields({
   setForm,
 }: {
   form: VariantForm;
-  setForm: (value: VariantForm | null | ((previous: VariantForm | null) => VariantForm | null)) => void;
+  setForm: (
+    value:
+      | VariantForm
+      | null
+      | ((previous: VariantForm | null) => VariantForm | null),
+  ) => void;
 }) {
-  function change<K extends keyof VariantForm>(
-    key: K,
-    value: VariantForm[K],
-  ) {
+  function change<K extends keyof VariantForm>(key: K, value: VariantForm[K]) {
     setForm((previous) => (previous ? { ...previous, [key]: value } : null));
   }
 
@@ -1408,14 +1380,10 @@ function VariantFields({
         value={form.additionalDescription}
         onChangeText={(value) => change('additionalDescription', value)}
       />
-      <Button
-        title={
-          form.makeDefault
-            ? '✓ Make default variant'
-            : 'Make default variant'
-        }
-        variant="secondary"
-        onPress={() => change('makeDefault', !form.makeDefault)}
+      <Checkbox
+        label="Make this the default variant"
+        checked={form.makeDefault}
+        onChange={(value) => change('makeDefault', value)}
       />
     </>
   );
@@ -1423,35 +1391,43 @@ function VariantFields({
 
 function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-  heading: {
-    gap: 12,
-  },
-  listItem: {
-    paddingVertical: 11,
-    gap: 7,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.line,
-  },
-  itemTitle: {
-    color: theme.colors.ink,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  muted: {
-    color: theme.colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  formBlock: {
-    paddingTop: 16,
-    gap: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.line,
-  },
+    listItem: {
+      paddingVertical: 11,
+      gap: 7,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.colors.line,
+    },
+    itemHeading: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    thumbnail: {
+      width: 84,
+      height: 84,
+    },
+    itemTitle: {
+      flexShrink: 1,
+      color: theme.colors.ink,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    muted: {
+      color: theme.colors.muted,
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    actionRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    formBlock: {
+      paddingTop: 16,
+      gap: 12,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.colors.line,
+    },
   });
 }

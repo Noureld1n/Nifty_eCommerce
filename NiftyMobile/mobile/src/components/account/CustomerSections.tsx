@@ -1,9 +1,4 @@
-import {
-  useCallback,
-  useMemo,
-  useState,
-  type PropsWithChildren,
-} from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { userApi } from '../../api/authApi';
@@ -19,83 +14,94 @@ import {
   wishlistApi,
 } from '../../api/customerCommerceApi';
 import { useSession } from '../../auth/useSession';
-import { useScreenTitle } from '../AppShell';
+import { MenuList } from '../MenuList';
 import { Pagination } from '../Pagination';
+import { ProductImage } from '../ProductImage';
+import { ScreenFrame } from '../ScreenFrame';
 import { SelectField } from '../SelectField';
 import {
   Alert,
+  Badge,
   Button,
   Card,
+  Checkbox,
   EmptyState,
   ErrorState,
-  PageTitle,
+  LoadingState,
+  SectionTitle,
   TextField,
+  TextLink,
 } from '../ui';
+import { useFeedback } from '../../hooks/useFeedback';
 import { useApiResource } from '../../hooks/useApiResource';
 import {
   addressText,
   errorMessage,
   formatDate,
+  formatDay,
   formatMoney,
   normalizePage,
+  orderTone,
+  PASSWORD_MESSAGE,
+  PASSWORD_RE,
+  PHONE_MESSAGE,
+  PHONE_RE,
   prettyStatus,
 } from '../../lib/commerce';
 import { useAppTheme } from '../../ThemeProvider';
-
-function CustomerFrame({
-  title,
-  subtitle,
-  children,
-}: PropsWithChildren<{ title: string; subtitle: string }>) {
-  const styles = useStyles();
-  useScreenTitle(title);
-  return (
-    <>
-      <Text style={styles.subtitle}>{subtitle}</Text>
-      {children}
-    </>
-  );
-}
 
 function WishlistSection() {
   const styles = useStyles();
   const loadWishlist = useCallback(() => wishlistApi.list(), []);
   const state = useApiResource(loadWishlist);
+  const { error, setError } = useFeedback();
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   async function remove(productId: number) {
+    setBusyId(productId);
+    setError('');
     try {
       await wishlistApi.remove(productId);
       state.reload();
-    } catch (error) {
-      stateError(error);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setBusyId(null);
     }
   }
 
-  const [actionError, setActionError] = useState('');
-  function stateError(error: unknown) {
-    setActionError(errorMessage(error));
-  }
-
   return (
-    <CustomerFrame
+    <ScreenFrame
       title="Wishlist"
-      subtitle="The pieces you have saved for later."
+      subtitle="Products you have saved for later."
+      error={error}
     >
-      {actionError ? <Alert tone="error">{actionError}</Alert> : null}
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
+      ) : null}
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading your wishlist" />
       ) : null}
       {!state.loading && !state.error && !state.data?.length ? (
         <EmptyState
           title="Your wishlist is empty"
-          description="Save pieces from the shop and find them here."
+          description="Save products from the shop and find them here."
         />
       ) : null}
       {(state.data ?? []).map((item) => (
         <Card key={item.id}>
-          <Text style={styles.eyebrow}>{prettyStatus(item.productType)}</Text>
-          <Text style={styles.cardTitle}>{item.productName}</Text>
-          <Text style={styles.price}>{formatMoney(item.basePrice)}</Text>
+          <View style={styles.itemRow}>
+            <ProductImage
+              uri={item.imageUrl}
+              label={item.productName}
+              style={styles.thumbnail}
+            />
+            <View style={styles.itemInfo}>
+              <Text style={styles.cardTitle}>{item.productName}</Text>
+              <Text style={styles.muted}>{prettyStatus(item.productType)}</Text>
+              <Text style={styles.price}>{formatMoney(item.basePrice)}</Text>
+            </View>
+          </View>
           <View style={styles.actions}>
             <Button
               title="View product"
@@ -110,12 +116,13 @@ function WishlistSection() {
             <Button
               title="Remove"
               variant="ghost"
+              busy={busyId === item.productId}
               onPress={() => void remove(item.productId)}
             />
           </View>
         </Card>
       ))}
-    </CustomerFrame>
+    </ScreenFrame>
   );
 }
 
@@ -130,9 +137,15 @@ function CartSection() {
   const [billingId, setBillingId] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
   const [clearConfirm, setClearConfirm] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
-  const [notice, setNotice] = useState('');
+  const {
+    error: actionError,
+    notice,
+    setError: setActionError,
+    setNotice,
+    scrollToTop,
+  } = useFeedback();
 
   const cart = cartState.data;
   const addresses = addressState.data ?? [];
@@ -174,14 +187,18 @@ function CartSection() {
   }
 
   async function clearCart() {
+    setClearBusy(true);
     setActionError('');
     try {
       await cartApi.abandon();
       setClearConfirm(false);
       setNotice('Your cart has been cleared.');
+      scrollToTop();
       cartState.reload();
     } catch (error) {
       setActionError(errorMessage(error));
+    } finally {
+      setClearBusy(false);
     }
   }
 
@@ -202,7 +219,7 @@ function CartSection() {
         pathname: '/account/orders/[id]',
         params: {
           id: String(order.id),
-          message: 'Your order has been placed. Payment is not processed online.',
+          placed: '1',
         },
       });
     } catch (error) {
@@ -213,17 +230,16 @@ function CartSection() {
   }
 
   return (
-    <CustomerFrame
+    <ScreenFrame
       title="Your cart"
       subtitle="Review your items before placing your order."
+      error={actionError}
+      notice={notice}
     >
-      <Button
-        title="Continue shopping"
-        variant="ghost"
+      <TextLink
+        label="Continue shopping"
         onPress={() => router.push('/shop')}
       />
-      {actionError ? <Alert tone="error">{actionError}</Alert> : null}
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
       {cartState.error ? (
         <ErrorState message={cartState.error} onRetry={cartState.reload} />
       ) : null}
@@ -233,9 +249,7 @@ function CartSection() {
         </Alert>
       ) : null}
       {cartState.loading && !cart ? (
-        <Card>
-          <Text style={styles.muted}>Loading your cart…</Text>
-        </Card>
+        <LoadingState label="Loading your cart" />
       ) : null}
       {!cartState.loading && !cartState.error && !cart?.items?.length ? (
         <EmptyState
@@ -245,32 +259,40 @@ function CartSection() {
       ) : null}
       {(cart?.items ?? []).map((item) => (
         <Card key={item.variantItemId}>
-          <Text style={styles.cardTitle}>{item.productName}</Text>
-          {item.variantDescription ? (
-            <Text style={styles.muted}>{item.variantDescription}</Text>
-          ) : null}
-          <View style={styles.priceRow}>
-            <Text style={styles.price}>{formatMoney(item.unitPrice)}</Text>
-            <Text style={styles.muted}>each</Text>
+          <View style={styles.itemRow}>
+            <ProductImage
+              uri={item.imageUrl}
+              label={item.productName}
+              style={styles.thumbnail}
+            />
+            <View style={styles.itemInfo}>
+              <Text style={styles.cardTitle}>{item.productName}</Text>
+              {item.variantDescription ? (
+                <Text style={styles.muted}>{item.variantDescription}</Text>
+              ) : null}
+              <Text style={styles.price}>{formatMoney(item.subtotal)}</Text>
+              {item.quantity > 1 ? (
+                <Text style={styles.muted}>
+                  {formatMoney(item.unitPrice)} each
+                </Text>
+              ) : null}
+            </View>
           </View>
-          <Text style={styles.cardTitle}>
-            Subtotal: {formatMoney(item.subtotal)}
-          </Text>
-          {item.quantity > item.availableStock ? (
-            <Alert tone="error">
-              Only {item.availableStock} available. Adjust the quantity.
-            </Alert>
-          ) : null}
           {item.availableStock === 0 ? (
-            <Alert tone="error">This item is currently out of stock.</Alert>
+            <Alert tone="error">
+              Out of stock. Remove it to place your order.
+            </Alert>
+          ) : item.quantity > item.availableStock ? (
+            <Alert tone="error">
+              Only {item.availableStock} available. Lower the quantity.
+            </Alert>
           ) : null}
           <View style={styles.actions}>
             <Button
               title="−"
+              accessibilityLabel={`One less ${item.productName}`}
               variant="secondary"
-              disabled={
-                item.quantity <= 1 || busyId === item.variantItemId
-              }
+              disabled={item.quantity <= 1 || busyId === item.variantItemId}
               onPress={() =>
                 void updateQuantity(item.variantItemId, item.quantity - 1)
               }
@@ -278,6 +300,7 @@ function CartSection() {
             <Text style={styles.quantity}>{item.quantity}</Text>
             <Button
               title="+"
+              accessibilityLabel={`One more ${item.productName}`}
               variant="secondary"
               disabled={
                 item.quantity >= item.availableStock ||
@@ -298,12 +321,13 @@ function CartSection() {
       ))}
       {cart?.items.length ? (
         <Card>
-          <PageTitle title="Order summary" />
-          <Text style={styles.cardTitle}>
-            Items (
-            {cart.items.reduce((sum, item) => sum + item.quantity, 0)})
-          </Text>
-          <Text style={styles.price}>{formatMoney(cart.total)}</Text>
+          <SectionTitle title="Order summary" />
+          <View style={styles.row}>
+            <Text style={styles.cardTitle}>
+              Items ({cart.items.reduce((sum, item) => sum + item.quantity, 0)})
+            </Text>
+            <Text style={styles.price}>{formatMoney(cart.total)}</Text>
+          </View>
           <Text style={styles.muted}>Shipping is calculated separately.</Text>
           <Alert tone="info">
             Online payment is not available. Placing an order does not confirm
@@ -311,9 +335,7 @@ function CartSection() {
           </Alert>
           {!addresses.length ? (
             <>
-              <Alert tone="info">
-                Add a delivery address before checkout.
-              </Alert>
+              <Alert tone="info">Add a delivery address before checkout.</Alert>
               <Button
                 title="Add delivery address"
                 variant="secondary"
@@ -328,17 +350,13 @@ function CartSection() {
                 onChange={setShippingId}
                 options={addresses.map((address) => ({
                   value: String(address.id),
-                  label: `${address.addressType} · ${addressText(address)}`,
+                  label: `${prettyStatus(address.addressType)} · ${addressText(address)}`,
                 }))}
               />
-              <Button
-                title={
-                  billingSame
-                    ? 'Billing same as delivery ✓'
-                    : 'Billing same as delivery'
-                }
-                variant="secondary"
-                onPress={() => setBillingSame((value) => !value)}
+              <Checkbox
+                label="Bill to the delivery address"
+                checked={billingSame}
+                onChange={setBillingSame}
               />
               {!billingSame ? (
                 <SelectField
@@ -347,7 +365,7 @@ function CartSection() {
                   onChange={setBillingId}
                   options={addresses.map((address) => ({
                     value: String(address.id),
-                    label: `${address.addressType} · ${addressText(address)}`,
+                    label: `${prettyStatus(address.addressType)} · ${addressText(address)}`,
                   }))}
                 />
               ) : null}
@@ -369,7 +387,8 @@ function CartSection() {
               </Alert>
               <Button
                 title="Confirm clear cart"
-                variant="ghost"
+                variant="danger"
+                busy={clearBusy}
                 onPress={() => void clearCart()}
               />
               <Button
@@ -387,7 +406,7 @@ function CartSection() {
           )}
         </Card>
       ) : null}
-    </CustomerFrame>
+    </ScreenFrame>
   );
 }
 
@@ -418,8 +437,7 @@ function AddressSection() {
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { error, notice, setError, setNotice, scrollToTop } = useFeedback();
 
   function updateForm<K extends keyof AddressFormState>(
     key: K,
@@ -476,6 +494,7 @@ function AddressSection() {
         setNotice('Address saved.');
       }
       cancelEdit();
+      scrollToTop();
       state.reload();
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -504,142 +523,147 @@ function AddressSection() {
     }
   }
 
+  // Editing happens in place of the address; otherwise the form adds a new one.
+  const addressForm = (
+    <Card key="form">
+      <SectionTitle
+        title={editingId !== null ? 'Edit address' : 'Add an address'}
+      />
+      <TextField
+        label="Street address"
+        value={form.street}
+        onChangeText={(value) => updateForm('street', value)}
+        maxLength={255}
+        autoCapitalize="words"
+      />
+      <TextField
+        label="City"
+        value={form.city}
+        onChangeText={(value) => updateForm('city', value)}
+        maxLength={100}
+        autoCapitalize="words"
+      />
+      <TextField
+        label="State / region (optional)"
+        value={form.state}
+        onChangeText={(value) => updateForm('state', value)}
+        maxLength={100}
+        autoCapitalize="words"
+      />
+      <TextField
+        label="Postal code (optional)"
+        value={form.zipcode}
+        onChangeText={(value) => updateForm('zipcode', value)}
+        maxLength={20}
+      />
+      <TextField
+        label="Country code"
+        value={form.countryCode}
+        onChangeText={(value) => updateForm('countryCode', value)}
+        hint="Two letters, for example EG"
+        maxLength={2}
+        autoCapitalize="characters"
+      />
+      <SelectField
+        label="Address type"
+        value={form.addressType}
+        onChange={(value) => updateForm('addressType', value)}
+        options={[
+          { value: 'HOME', label: 'Home' },
+          { value: 'WORK', label: 'Work' },
+          { value: 'OTHER', label: 'Other' },
+        ]}
+      />
+      <Button
+        title={editingId !== null ? 'Save changes' : 'Save address'}
+        busy={busy}
+        onPress={() => void saveAddress()}
+      />
+      {editingId !== null ? (
+        <Button title="Cancel edit" variant="ghost" onPress={cancelEdit} />
+      ) : null}
+    </Card>
+  );
+
   return (
-    <CustomerFrame
+    <ScreenFrame
       title="Your addresses"
-      subtitle="Manage the delivery addresses you can use at checkout."
+      subtitle="Your default address is selected first at checkout."
+      error={error}
+      notice={notice}
     >
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
       ) : null}
-      <PageTitle
-        title="Saved addresses"
-        subtitle="Your default address is selected first at checkout."
-      />
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading your addresses" />
+      ) : null}
       {!state.loading && !state.error && !state.data?.length ? (
         <EmptyState
           title="No saved addresses"
           description="Add one below to place an order."
         />
       ) : null}
-      {(state.data ?? []).map((address) => (
-        <Card key={address.id}>
-          <View style={styles.row}>
-            <Text style={styles.cardTitle}>{prettyStatus(address.addressType)}</Text>
-            {address.defaultAddress ? (
-              <Text style={styles.eyebrow}>Default</Text>
-            ) : null}
-          </View>
-          <Text style={styles.muted}>{addressText(address)}</Text>
-          <View style={styles.actions}>
-            {!address.defaultAddress ? (
+      {(state.data ?? []).map((address) =>
+        address.id === editingId ? (
+          <Fragment key={address.id}>{addressForm}</Fragment>
+        ) : (
+          <Card key={address.id}>
+            <View style={styles.row}>
+              <Text style={styles.cardTitle}>
+                {prettyStatus(address.addressType)}
+              </Text>
+              {address.defaultAddress ? (
+                <Badge label="Default" tone="success" />
+              ) : null}
+            </View>
+            <Text style={styles.muted}>{addressText(address)}</Text>
+            <View style={styles.actions}>
+              {!address.defaultAddress ? (
+                <Button
+                  title="Make default"
+                  variant="secondary"
+                  busy={busyId === address.id}
+                  onPress={() =>
+                    void addressAction(
+                      address.id,
+                      addressApi.setDefault,
+                      'Default address updated.',
+                    )
+                  }
+                />
+              ) : null}
               <Button
-                title="Make default"
-                variant="secondary"
-                busy={busyId === address.id}
-                onPress={() =>
-                  void addressAction(
-                    address.id,
-                    addressApi.setDefault,
-                    'Default address updated.',
-                  )
-                }
-              />
-            ) : null}
-            <Button
-              title="Edit"
-              variant="ghost"
-              onPress={() => editAddress(address)}
-            />
-            {confirmId === address.id ? (
-              <Button
-                title="Confirm remove"
+                title="Edit"
                 variant="ghost"
-                busy={busyId === address.id}
-                onPress={() =>
-                  void addressAction(
-                    address.id,
-                    addressApi.remove,
-                    'Address removed.',
-                  )
-                }
+                onPress={() => editAddress(address)}
               />
-            ) : (
-              <Button
-                title="Remove"
-                variant="ghost"
-                onPress={() => setConfirmId(address.id)}
-              />
-            )}
-          </View>
-        </Card>
-      ))}
-      <Card>
-        <PageTitle
-          title={editingId !== null ? 'Edit address' : 'Add an address'}
-          subtitle="Enter the address exactly as it should appear on a delivery label."
-        />
-        <TextField
-          label="Street address"
-          value={form.street}
-          onChangeText={(value) => updateForm('street', value)}
-          maxLength={255}
-          autoCapitalize="words"
-        />
-        <TextField
-          label="City"
-          value={form.city}
-          onChangeText={(value) => updateForm('city', value)}
-          maxLength={100}
-          autoCapitalize="words"
-        />
-        <TextField
-          label="State / region (optional)"
-          value={form.state}
-          onChangeText={(value) => updateForm('state', value)}
-          maxLength={100}
-          autoCapitalize="words"
-        />
-        <TextField
-          label="Postal code (optional)"
-          value={form.zipcode}
-          onChangeText={(value) => updateForm('zipcode', value)}
-          maxLength={20}
-        />
-        <TextField
-          label="Country code"
-          value={form.countryCode}
-          onChangeText={(value) => updateForm('countryCode', value)}
-          hint="Two letters, for example EG"
-          maxLength={2}
-          autoCapitalize="characters"
-        />
-        <SelectField
-          label="Address type"
-          value={form.addressType}
-          onChange={(value) => updateForm('addressType', value)}
-          options={[
-            { value: 'HOME', label: 'Home' },
-            { value: 'WORK', label: 'Work' },
-            { value: 'OTHER', label: 'Other' },
-          ]}
-        />
-        <Button
-          title={editingId !== null ? 'Save changes' : 'Save address'}
-          busy={busy}
-          onPress={() => void saveAddress()}
-        />
-        {editingId !== null ? (
-          <Button
-            title="Cancel edit"
-            variant="ghost"
-            onPress={cancelEdit}
-          />
-        ) : null}
-      </Card>
-    </CustomerFrame>
+              {confirmId === address.id ? (
+                <Button
+                  title="Confirm remove"
+                  variant="danger"
+                  busy={busyId === address.id}
+                  onPress={() =>
+                    void addressAction(
+                      address.id,
+                      addressApi.remove,
+                      'Address removed.',
+                    )
+                  }
+                />
+              ) : (
+                <Button
+                  title="Remove"
+                  variant="ghost"
+                  onPress={() => setConfirmId(address.id)}
+                />
+              )}
+            </View>
+          </Card>
+        ),
+      )}
+      {editingId === null ? addressForm : null}
+    </ScreenFrame>
   );
 }
 
@@ -651,12 +675,15 @@ function OrdersSection() {
   const orders = normalizePage(state.data);
 
   return (
-    <CustomerFrame
+    <ScreenFrame
       title="Your orders"
-      subtitle="See what you have ordered and follow its delivery progress."
+      subtitle="What you have ordered and where it is."
     >
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
+      ) : null}
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading your orders" />
       ) : null}
       {!state.loading && !state.error && !orders.items.length ? (
         <EmptyState
@@ -668,11 +695,15 @@ function OrdersSection() {
         <Card key={order.id}>
           <View style={styles.row}>
             <Text style={styles.cardTitle}>Order #{order.id}</Text>
-            <Text style={styles.eyebrow}>{prettyStatus(order.status)}</Text>
+            <Badge
+              label={prettyStatus(order.status)}
+              tone={orderTone(order.status)}
+            />
           </View>
           <Text style={styles.muted}>Placed {formatDate(order.createdAt)}</Text>
           <Text style={styles.muted}>
-            Items: {order.items?.reduce((sum, item) => sum + item.quantity, 0) ?? 0}
+            Items:{' '}
+            {order.items?.reduce((sum, item) => sum + item.quantity, 0) ?? 0}
           </Text>
           <Text style={styles.price}>{formatMoney(order.totalPrice)}</Text>
           <Text style={styles.muted}>
@@ -694,19 +725,20 @@ function OrdersSection() {
         </Card>
       ))}
       <Pagination
+        scrollsToTop
         page={orders.page}
         totalPages={orders.totalPages}
         onChange={setPage}
       />
-    </CustomerFrame>
+    </ScreenFrame>
   );
 }
 
 function OrderDetailSection() {
   const styles = useStyles();
-  const { id: routeId, message } = useLocalSearchParams<{
+  const { id: routeId, placed } = useLocalSearchParams<{
     id?: string;
-    message?: string;
+    placed?: string;
   }>();
   const orderId =
     typeof routeId === 'string' && /^\d+$/.test(routeId)
@@ -721,10 +753,13 @@ function OrderDetailSection() {
   const state = useApiResource(loadOrder);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
-  const [notice, setNotice] = useState(
-    typeof message === 'string' ? message : '',
-  );
+  const {
+    error: actionError,
+    notice,
+    setError: setActionError,
+    setNotice,
+    scrollToTop,
+  } = useFeedback();
   const order = state.data;
 
   async function cancelOrder() {
@@ -737,7 +772,8 @@ function OrderDetailSection() {
     try {
       await orderApi.cancel(order.id);
       setConfirmCancel(false);
-      setNotice('Order cancelled. Reserved stock has been released.');
+      setNotice('Order cancelled.');
+      scrollToTop();
       state.reload();
     } catch (error) {
       setActionError(errorMessage(error));
@@ -747,33 +783,36 @@ function OrderDetailSection() {
   }
 
   return (
-    <CustomerFrame
+    <ScreenFrame
       title={order ? `Order #${order.id}` : 'Order details'}
       subtitle={
         order
           ? `Placed ${formatDate(order.createdAt)}`
           : 'View items, delivery, and order status.'
       }
+      error={actionError}
+      notice={
+        notice ||
+        (placed && !actionError && order?.status !== 'CANCELLED'
+          ? 'Your order has been placed. Payment is not processed online.'
+          : '')
+      }
     >
-      <Button
-        title="Back to orders"
-        variant="ghost"
+      <TextLink
+        label="Back to orders"
         onPress={() => router.push('/account/orders')}
       />
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
       ) : null}
-      {state.loading && !order ? (
-        <Card>
-          <Text style={styles.muted}>Loading order…</Text>
-        </Card>
-      ) : null}
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
-      {actionError ? <Alert tone="error">{actionError}</Alert> : null}
+      {state.loading && !order ? <LoadingState label="Loading order" /> : null}
       {order ? (
         <>
           <Card>
-            <PageTitle title="Items" subtitle="Prices recorded when ordered." />
+            <SectionTitle
+              title="Items"
+              subtitle="Prices recorded when ordered."
+            />
             {order.items?.map((item) => (
               <View key={item.id} style={styles.orderItem}>
                 <View style={styles.flex}>
@@ -787,15 +826,13 @@ function OrderDetailSection() {
                 </Text>
               </View>
             ))}
-            <Text style={styles.price}>
-              Total · {order.currencyCode}: {formatMoney(order.totalPrice)}
-            </Text>
+            <View style={styles.row}>
+              <Text style={styles.cardTitle}>Total</Text>
+              <Text style={styles.price}>{formatMoney(order.totalPrice)}</Text>
+            </View>
           </Card>
           <Card>
-            <PageTitle
-              title="Delivery & shipment"
-              subtitle="Shipment details are updated as your order moves through fulfillment."
-            />
+            <SectionTitle title="Delivery" />
             <Fact label="Order status" value={prettyStatus(order.status)} />
             <Fact
               label="Shipment status"
@@ -835,7 +872,7 @@ function OrderDetailSection() {
             </Text>
           </Card>
           <Card>
-            <PageTitle
+            <SectionTitle
               title="Payment"
               subtitle="Online payment is not available yet."
             />
@@ -851,6 +888,7 @@ function OrderDetailSection() {
                 </Alert>
                 <Button
                   title="Confirm cancellation"
+                  variant="danger"
                   busy={busy}
                   onPress={() => void cancelOrder()}
                 />
@@ -870,7 +908,7 @@ function OrderDetailSection() {
           ) : null}
         </>
       ) : null}
-    </CustomerFrame>
+    </ScreenFrame>
   );
 }
 
@@ -885,15 +923,13 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 function ProfileSection() {
-  const styles = useStyles();
   const { user, updateUser } = useSession();
   const [firstName, setFirstName] = useState(user?.firstName ?? '');
   const [lastName, setLastName] = useState(user?.lastName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [image, setImage] = useState(user?.image ?? '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [saved, setSaved] = useState(false);
+  const { error, notice, setError, setNotice, scrollToTop } = useFeedback();
 
   const dirty =
     firstName.trim() !== user?.firstName ||
@@ -903,13 +939,13 @@ function ProfileSection() {
 
   async function saveProfile() {
     setError('');
-    setSaved(false);
+    setNotice('');
     if (!firstName.trim() || !lastName.trim()) {
       setError('First name and last name are required.');
       return;
     }
-    if (phone.trim() && !/^[+()\d\s.-]{7,20}$/.test(phone.trim())) {
-      setError('Enter a valid phone number.');
+    if (phone.trim() && !PHONE_RE.test(phone.trim())) {
+      setError(PHONE_MESSAGE);
       return;
     }
     if (image.trim() && !/^https?:\/\//i.test(image.trim())) {
@@ -925,7 +961,8 @@ function ProfileSection() {
         image: image.trim(),
       });
       updateUser(updated);
-      setSaved(true);
+      setNotice('Profile saved.');
+      scrollToTop();
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -934,20 +971,26 @@ function ProfileSection() {
   }
 
   return (
-    <CustomerFrame
-      title="Your profile"
-      subtitle="Details shown on your orders and used when we contact you."
+    <ScreenFrame
+      title={user ? `${user.firstName} ${user.lastName}` : 'Your account'}
+      subtitle={`${user?.email ?? ''}\nMember since ${formatDay(user?.registerDate)}`}
+      error={error}
+      notice={notice}
     >
+      <MenuList
+        items={[
+          { label: 'Addresses', href: '/account/addresses' },
+          { label: 'Payment methods', href: '/account/payments' },
+          { label: 'Security', href: '/account/security' },
+          { label: 'Appearance', href: '/account/appearance' },
+          { label: 'Send feedback', href: '/account/feedback' },
+        ]}
+      />
       <Card>
-        <Text style={styles.eyebrow}>MEMBER SINCE</Text>
-        <Text style={styles.cardTitle}>{formatDate(user?.registerDate)}</Text>
-        <Text style={styles.muted}>{user?.email}</Text>
-        {user?.phone ? <Text style={styles.muted}>{user.phone}</Text> : null}
-      </Card>
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {saved ? <Alert tone="success">Profile saved.</Alert> : null}
-      <Card>
-        <PageTitle title="Your details" />
+        <SectionTitle
+          title="Your details"
+          subtitle="Shown on your orders and used when we contact you."
+        />
         <TextField
           label="First name"
           value={firstName}
@@ -984,17 +1027,7 @@ function ProfileSection() {
           onPress={() => void saveProfile()}
         />
       </Card>
-      <Button
-        title="Security settings"
-        variant="secondary"
-        onPress={() => router.push('/account/security')}
-      />
-      <Button
-        title="Appearance"
-        variant="secondary"
-        onPress={() => router.push('/account/appearance')}
-      />
-    </CustomerFrame>
+    </ScreenFrame>
   );
 }
 
@@ -1004,7 +1037,7 @@ function SecuritySection() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { error, setError } = useFeedback();
 
   async function changePassword() {
     setError('');
@@ -1012,12 +1045,12 @@ function SecuritySection() {
       setError('Complete all password fields.');
       return;
     }
-    if (newPassword.length < 8) {
-      setError('Use at least 8 characters for your new password.');
+    if (!PASSWORD_RE.test(newPassword)) {
+      setError(PASSWORD_MESSAGE);
       return;
     }
     if (newPassword === currentPassword) {
-      setError('Choose a password you have not used here before.');
+      setError('Choose a password that is different from your current one.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -1037,16 +1070,13 @@ function SecuritySection() {
   }
 
   return (
-    <CustomerFrame
+    <ScreenFrame
       title="Security"
-      subtitle="Keep your account safe."
+      subtitle="Changing your password signs out every device, including this one."
+      error={error}
     >
       <Card>
-        <PageTitle
-          title="Change password"
-          subtitle="Changing it signs out every device, including this one."
-        />
-        {error ? <Alert tone="error">{error}</Alert> : null}
+        <SectionTitle title="Change password" />
         <TextField
           label="Current password"
           value={currentPassword}
@@ -1060,7 +1090,7 @@ function SecuritySection() {
           onChangeText={setNewPassword}
           secureTextEntry
           autoComplete="new-password"
-          hint="Use at least 8 characters."
+          hint="8–72 characters with at least one letter and one number"
         />
         <TextField
           label="Confirm new password"
@@ -1075,7 +1105,7 @@ function SecuritySection() {
           onPress={() => void changePassword()}
         />
       </Card>
-    </CustomerFrame>
+    </ScreenFrame>
   );
 }
 
@@ -1092,6 +1122,12 @@ const EMPTY_PAYMENT: PaymentForm = {
   expiryMonth: '',
   expiryYear: '',
   makeDefault: false,
+};
+
+// Names that sentence case would get wrong.
+const BRAND_LABELS: Record<string, string> = {
+  AMEX: 'American Express',
+  PAYPAL: 'PayPal',
 };
 
 function isDefaultPayment(method: PaymentMethod) {
@@ -1119,8 +1155,7 @@ function PaymentSection() {
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { error, notice, setError, setNotice, scrollToTop } = useFeedback();
 
   function updateForm<K extends keyof PaymentForm>(
     key: K,
@@ -1167,6 +1202,7 @@ function PaymentSection() {
       await userApi.addPaymentMethod(payload);
       setForm(EMPTY_PAYMENT);
       setNotice('Payment method saved.');
+      scrollToTop();
       state.reload();
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -1181,6 +1217,7 @@ function PaymentSection() {
   ) {
     setBusyId(id);
     setError('');
+    setNotice('');
     try {
       await action(id);
       setConfirmId(null);
@@ -1193,14 +1230,17 @@ function PaymentSection() {
   }
 
   return (
-    <CustomerFrame
+    <ScreenFrame
       title="Payment methods"
-      subtitle="Manage secure payment-provider tokens saved to your account."
+      subtitle="Saved for later. Checkout does not charge them yet."
+      error={error}
+      notice={notice}
     >
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
+      ) : null}
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading your payment methods" />
       ) : null}
       {!state.loading && !state.error && !methods.length ? (
         <EmptyState
@@ -1211,15 +1251,18 @@ function PaymentSection() {
       {methods.map((method) => (
         <Card key={method.id}>
           <View style={styles.row}>
-            <Text style={styles.cardTitle}>{method.cardBrand}</Text>
+            <Text style={styles.cardTitle}>
+              {BRAND_LABELS[method.cardBrand] ?? prettyStatus(method.cardBrand)}
+            </Text>
             {isDefaultPayment(method) ? (
-              <Text style={styles.eyebrow}>Default</Text>
+              <Badge label="Default" tone="success" />
             ) : null}
           </View>
           <Text style={styles.cardTitle}>•••• •••• •••• {method.last4}</Text>
           <Text style={styles.muted}>
             Expires {String(method.expiryMonth).padStart(2, '0')}/
-            {method.expiryYear} · {method.provider}
+            {method.expiryYear} ·{' '}
+            {BRAND_LABELS[method.provider] ?? prettyStatus(method.provider)}
           </Text>
           {isExpiredPayment(method) ? (
             <Alert tone="error">This method has expired.</Alert>
@@ -1242,6 +1285,7 @@ function PaymentSection() {
               <>
                 <Button
                   title="Confirm remove"
+                  variant="danger"
                   busy={busyId === method.id}
                   onPress={() =>
                     void paymentAction(method.id, userApi.removePaymentMethod)
@@ -1264,7 +1308,7 @@ function PaymentSection() {
         </Card>
       ))}
       <Card>
-        <PageTitle
+        <SectionTitle
           title="Add a method"
           subtitle="Only enter a token supplied by your payment provider. Never enter a full card number here."
         />
@@ -1274,7 +1318,7 @@ function PaymentSection() {
           onChange={(value) => updateForm('provider', value)}
           options={['PAYMOB', 'STRIPE', 'PAYPAL'].map((value) => ({
             value,
-            label: value,
+            label: BRAND_LABELS[value] ?? prettyStatus(value),
           }))}
         />
         <SelectField
@@ -1282,7 +1326,10 @@ function PaymentSection() {
           value={form.cardBrand}
           onChange={(value) => updateForm('cardBrand', value)}
           options={['VISA', 'MASTERCARD', 'MEEZA', 'AMEX', 'OTHER'].map(
-            (value) => ({ value, label: value }),
+            (value) => ({
+              value,
+              label: BRAND_LABELS[value] ?? prettyStatus(value),
+            }),
           )}
         />
         <TextField
@@ -1294,7 +1341,9 @@ function PaymentSection() {
         <TextField
           label="Last 4 digits"
           value={form.last4}
-          onChangeText={(value) => updateForm('last4', value.replace(/\D/g, ''))}
+          onChangeText={(value) =>
+            updateForm('last4', value.replace(/\D/g, ''))
+          }
           keyboardType="number-pad"
           maxLength={4}
           autoComplete="off"
@@ -1325,27 +1374,18 @@ function PaymentSection() {
             />
           </View>
         </View>
-        <Button
-          title={
-            form.makeDefault
-              ? '✓ Use as my default method'
-              : 'Use as my default method'
-          }
-          variant="secondary"
-          onPress={() =>
-            updateForm('makeDefault', !form.makeDefault)
-          }
+        <Checkbox
+          label="Use as my default method"
+          checked={form.makeDefault}
+          onChange={(value) => updateForm('makeDefault', value)}
         />
         <Button
           title="Save payment method"
           busy={busy}
           onPress={() => void addMethod()}
         />
-        <Alert tone="info">
-          Saved methods are not used to process checkout payments in this app.
-        </Alert>
       </Card>
-    </CustomerFrame>
+    </ScreenFrame>
   );
 }
 
@@ -1358,12 +1398,11 @@ function FeedbackSection() {
   const [text, setText] = useState('');
   const [satisfaction, setSatisfaction] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [sent, setSent] = useState(false);
+  const { error, notice, setError, setNotice, scrollToTop } = useFeedback();
 
   async function sendFeedback() {
     setError('');
-    setSent(false);
+    setNotice('');
     if (!text.trim()) {
       setError('Write a few words before sending.');
       return;
@@ -1372,13 +1411,12 @@ function FeedbackSection() {
     try {
       await userApi.sendFeedback({
         text: text.trim(),
-        satisfied:
-          satisfaction === ''
-            ? null
-            : satisfaction === 'yes',
+        satisfied: satisfaction === '' ? null : satisfaction === 'yes',
       });
       setText('');
-      setSent(true);
+      setSatisfaction('');
+      setNotice('Thanks, we got your feedback.');
+      scrollToTop();
       if (page === 0) {
         state.reload();
       } else {
@@ -1392,19 +1430,13 @@ function FeedbackSection() {
   }
 
   return (
-    <CustomerFrame
+    <ScreenFrame
       title="Feedback"
-      subtitle="Tell us what is working and what is not."
+      subtitle="Tell us what is working and what is not. Our team reads every message."
+      error={error}
+      notice={notice}
     >
       <Card>
-        <PageTitle
-          title="Send feedback"
-          subtitle="Our team reads every message."
-        />
-        {error ? <Alert tone="error">{error}</Alert> : null}
-        {sent ? (
-          <Alert tone="success">Thanks, we got your feedback.</Alert>
-        ) : null}
         <SelectField
           label="How was your experience?"
           value={satisfaction}
@@ -1429,9 +1461,12 @@ function FeedbackSection() {
           onPress={() => void sendFeedback()}
         />
       </Card>
-      <PageTitle title="Your previous messages" />
+      <SectionTitle title="Your previous messages" />
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
+      ) : null}
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading your messages" />
       ) : null}
       {!state.loading && !state.error && !feedback.items.length ? (
         <EmptyState
@@ -1441,12 +1476,15 @@ function FeedbackSection() {
       ) : null}
       {feedback.items.map((item) => (
         <Card key={item.id}>
-          <Text style={styles.muted}>{formatDate(item.createdAt)}</Text>
-          {item.satisfied === true ? (
-            <Text style={styles.eyebrow}>Satisfied</Text>
-          ) : item.satisfied === false ? (
-            <Text style={styles.eyebrow}>Not satisfied</Text>
-          ) : null}
+          <View style={styles.row}>
+            <Text style={styles.muted}>{formatDate(item.createdAt)}</Text>
+            {item.satisfied !== null ? (
+              <Badge
+                label={item.satisfied ? 'Satisfied' : 'Not satisfied'}
+                tone={item.satisfied ? 'success' : 'danger'}
+              />
+            ) : null}
+          </View>
           <Text style={styles.description}>{item.text}</Text>
         </Card>
       ))}
@@ -1455,7 +1493,7 @@ function FeedbackSection() {
         totalPages={feedback.totalPages}
         onChange={setPage}
       />
-    </CustomerFrame>
+    </ScreenFrame>
   );
 }
 
@@ -1479,89 +1517,86 @@ function useStyles() {
 
 function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-  subtitle: {
-    color: theme.colors.muted,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  flex: {
-    flex: 1,
-  },
-  cardTitle: {
-    color: theme.colors.ink,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  eyebrow: {
-    color: theme.colors.leafDeep,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  muted: {
-    color: theme.colors.muted,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  description: {
-    color: theme.colors.text,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  price: {
-    color: theme.colors.ink,
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  quantity: {
-    minWidth: 32,
-    color: theme.colors.ink,
-    fontSize: 16,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  orderItem: {
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.line,
-  },
-  fact: {
-    paddingVertical: 8,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.line,
-  },
-  factLabel: {
-    color: theme.colors.muted,
-    fontSize: 13,
-  },
-  factValue: {
-    flex: 1,
-    color: theme.colors.text,
-    fontSize: 13,
-    textAlign: 'right',
-  },
+    actions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 8,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    flex: {
+      flex: 1,
+    },
+    itemRow: {
+      flexDirection: 'row',
+      gap: 14,
+    },
+    itemInfo: {
+      flex: 1,
+      gap: 3,
+    },
+    thumbnail: {
+      width: 84,
+      height: 84,
+    },
+    cardTitle: {
+      color: theme.colors.ink,
+      fontSize: 16,
+      fontWeight: '700',
+    },
+    muted: {
+      color: theme.colors.muted,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    description: {
+      color: theme.colors.text,
+      fontSize: 15,
+      lineHeight: 22,
+    },
+    price: {
+      color: theme.colors.ink,
+      fontSize: 18,
+      fontWeight: '800',
+    },
+    quantity: {
+      minWidth: 32,
+      color: theme.colors.ink,
+      fontSize: 16,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
+    orderItem: {
+      paddingVertical: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.colors.line,
+    },
+    fact: {
+      paddingVertical: 8,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.colors.line,
+    },
+    factLabel: {
+      color: theme.colors.muted,
+      fontSize: 13,
+    },
+    factValue: {
+      flex: 1,
+      color: theme.colors.text,
+      fontSize: 13,
+      textAlign: 'right',
+    },
   });
 }

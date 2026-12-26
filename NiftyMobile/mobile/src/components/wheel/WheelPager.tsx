@@ -93,15 +93,13 @@ function createStyles(theme: AppTheme) {
       paddingHorizontal: 10,
       paddingVertical: 6,
       borderRadius: theme.radius.pill,
-      fontSize: 11,
+      fontSize: 13,
       fontWeight: '800',
-      letterSpacing: 0.4,
     },
     sequence: {
       color: colors.muted,
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 1,
+      fontSize: 12,
+      fontWeight: '600',
     },
     offerCopy: {
       gap: 6,
@@ -129,16 +127,16 @@ function createStyles(theme: AppTheme) {
     },
     scope: {
       color: colors.text,
-      fontSize: 10,
-      fontWeight: '800',
-      letterSpacing: 0.7,
+      fontSize: 12,
+      fontWeight: '700',
     },
     swipeHint: {
       color: colors.muted,
-      fontSize: 10,
-      fontWeight: '600',
+      fontSize: 12,
     },
     controlsOverlay: {
+      // Slides use zIndex up to 100 while they turn.
+      zIndex: 101,
       justifyContent: 'flex-end',
       paddingBottom: 8,
     },
@@ -394,7 +392,7 @@ const WheelSlide = memo(function WheelSlide({
     };
   });
 
-  const accentColor = page.tone === 'sky' ? colors.skyDeep : colors.leafDeep;
+  const accentColor = page.tone === 'sky' ? colors.info : colors.success;
   const tagBackground =
     page.tone === 'sky' ? colors.infoBackground : colors.successBackground;
 
@@ -440,7 +438,7 @@ function OfferContent({
           {page.discountLabel}
         </Text>
         <Text style={styles.sequence}>
-          {String(index + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
+          {index + 1} of {count}
         </Text>
       </View>
       <View style={styles.offerCopy}>
@@ -454,7 +452,7 @@ function OfferContent({
       <View style={styles.offerFooter}>
         <Text style={styles.scope}>{page.scope}</Text>
         <Text style={styles.swipeHint}>
-          {count > 1 ? 'SWIPE TO EXPLORE' : 'CURRENT STORE OFFER'}
+          {count > 1 ? 'Swipe for more' : ''}
         </Text>
       </View>
     </View>

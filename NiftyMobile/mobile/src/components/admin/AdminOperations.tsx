@@ -4,23 +4,28 @@ import { adminApi } from '../../api/authApi';
 import type { AuditLog } from '../../api/adminTypes';
 import { useSession } from '../../auth/useSession';
 import { useApiResource } from '../../hooks/useApiResource';
+import { useFeedback } from '../../hooks/useFeedback';
 import {
+  errorMessage,
   formatDate,
+  formatDay,
   normalizePage,
   prettyStatus,
+  roleLabel,
 } from '../../lib/commerce';
 import { Pagination } from '../Pagination';
 import { SelectField } from '../SelectField';
 import {
-  Alert,
+  Badge,
   Button,
   Card,
   EmptyState,
   ErrorState,
-  PageTitle,
+  LoadingState,
   TextField,
 } from '../ui';
-import { AdminFrame, AuditValue } from './AdminCommon';
+import { ScreenFrame } from '../ScreenFrame';
+import { AuditValue } from './AdminCommon';
 import { useAppTheme } from '../../ThemeProvider';
 
 export function AdminUsers() {
@@ -34,11 +39,7 @@ export function AdminUsers() {
   const [filter, setFilter] = useState('');
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [selectedUser, setSelectedUser] = useState<Awaited<
-    ReturnType<typeof adminApi.getUser>
-  > | null>(null);
-  const [error, setError] = useState('');
+  const { error, setError } = useFeedback();
 
   const users = useMemo(() => {
     const query = filter.trim().toLowerCase();
@@ -63,34 +64,17 @@ export function AdminUsers() {
       await adminApi.setUserActive(id, !active);
       state.reload();
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : 'Unable to update user status.',
-      );
+      setError(errorMessage(requestError));
     } finally {
       setBusyId(null);
     }
   }
 
-  async function showUser(id: number) {
-    setSelectedId(id);
-    setSelectedUser(null);
-    try {
-      setSelectedUser(await adminApi.getUser(id));
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : 'Unable to load user details.',
-      );
-    }
-  }
-
   return (
-    <AdminFrame
+    <ScreenFrame
       title="Users"
       subtitle={`${usersPage.total} accounts. Status changes are written to the audit log.`}
+      error={error}
     >
       <TextField
         label="Filter this page"
@@ -98,9 +82,11 @@ export function AdminUsers() {
         value={filter}
         onChangeText={setFilter}
       />
-      {error ? <Alert tone="error">{error}</Alert> : null}
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
+      ) : null}
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading users" />
       ) : null}
       {!state.loading && !state.error && users.length === 0 ? (
         <EmptyState
@@ -117,26 +103,18 @@ export function AdminUsers() {
                 {item.firstName} {item.lastName}
                 {self ? ' (you)' : ''}
               </Text>
-              <Text
-                style={[
-                  styles.badge,
-                  item.active ? styles.badgeActive : styles.badgeInactive,
-                ]}
-              >
-                {item.active ? 'Active' : 'Deactivated'}
-              </Text>
+              <Badge
+                label={item.active ? 'Active' : 'Deactivated'}
+                tone={item.active ? 'success' : 'danger'}
+              />
             </View>
             <Text style={styles.muted}>{item.email}</Text>
+            <Text style={styles.muted}>{item.phone || 'No phone number'}</Text>
             <Text style={styles.muted}>
-              {prettyStatus(item.role)} · Joined {formatDate(item.registerDate)}
+              {roleLabel(item.role)}, joined {formatDay(item.registerDate)}
             </Text>
-            <View style={styles.actions}>
-              <Button
-                title={selectedId === item.id ? 'Selected' : 'View details'}
-                variant="secondary"
-                onPress={() => void showUser(item.id)}
-              />
-              {!self ? (
+            {!self ? (
+              <View style={styles.actions}>
                 <Button
                   title={
                     item.active && confirmId === item.id
@@ -145,48 +123,35 @@ export function AdminUsers() {
                         ? 'Deactivate'
                         : 'Activate'
                   }
-                  variant={item.active ? 'ghost' : 'primary'}
+                  variant={
+                    !item.active
+                      ? 'primary'
+                      : confirmId === item.id
+                        ? 'danger'
+                        : 'secondary'
+                  }
                   busy={busyId === item.id}
                   onPress={() => void toggleUser(item.id, item.active)}
                 />
-              ) : null}
-            </View>
+                {confirmId === item.id ? (
+                  <Button
+                    title="Cancel"
+                    variant="ghost"
+                    onPress={() => setConfirmId(null)}
+                  />
+                ) : null}
+              </View>
+            ) : null}
           </Card>
         );
       })}
       <Pagination
+        scrollsToTop
         page={usersPage.page}
         totalPages={usersPage.totalPages}
         onChange={setPage}
       />
-      {selectedUser ? (
-        <Card>
-          <PageTitle title="User details" />
-          <Text style={styles.cardTitle}>
-            {selectedUser.firstName} {selectedUser.lastName}
-          </Text>
-          <Text style={styles.muted}>{selectedUser.email}</Text>
-          <Text style={styles.muted}>
-            {selectedUser.phone || 'No phone number'}
-          </Text>
-          <Text style={styles.muted}>
-            {prettyStatus(selectedUser.role)} ·{' '}
-            {selectedUser.active ? 'Active' : 'Deactivated'}
-          </Text>
-          <Text style={styles.muted}>
-            Joined {formatDate(selectedUser.registerDate)}
-          </Text>
-          <Button
-            title="Close details"
-            variant="ghost"
-            onPress={() => {
-              setSelectedId(null);
-              setSelectedUser(null);
-            }}
-          />
-        </Card>
-      ) : null}
-    </AdminFrame>
+    </ScreenFrame>
   );
 }
 
@@ -203,7 +168,7 @@ export function AdminFeedback() {
   const feedback = normalizePage(state.data);
 
   return (
-    <AdminFrame
+    <ScreenFrame
       title="Customer feedback"
       subtitle={`${feedback.total} messages, newest first.`}
     >
@@ -223,6 +188,9 @@ export function AdminFeedback() {
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
       ) : null}
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading feedback" />
+      ) : null}
       {!state.loading && !state.error && !feedback.items.length ? (
         <EmptyState
           title="No feedback yet"
@@ -235,26 +203,25 @@ export function AdminFeedback() {
           <Text style={styles.muted}>{item.customerEmail}</Text>
           <Text style={styles.muted}>{formatDate(item.createdAt)}</Text>
           {item.satisfied !== null ? (
-            <Text style={styles.badge}>
-              {item.satisfied ? 'Satisfied' : 'Not satisfied'}
-            </Text>
+            <Badge
+              label={item.satisfied ? 'Satisfied' : 'Not satisfied'}
+              tone={item.satisfied ? 'success' : 'danger'}
+            />
           ) : null}
           <Text style={styles.body}>{item.text}</Text>
         </Card>
       ))}
       <Pagination
+        scrollsToTop
         page={feedback.page}
         totalPages={feedback.totalPages}
         onChange={setPage}
       />
-    </AdminFrame>
+    </ScreenFrame>
   );
 }
 
-const AUDIT_ACTIONS = [
-  'USER_ACTIVATED',
-  'USER_DEACTIVATED',
-];
+const AUDIT_ACTIONS = ['USER_ACTIVATED', 'USER_DEACTIVATED'];
 
 export function AdminAuditLog() {
   const { theme } = useAppTheme();
@@ -277,7 +244,7 @@ export function AdminAuditLog() {
   const logs = normalizePage(state.data);
 
   return (
-    <AdminFrame
+    <ScreenFrame
       title="Audit log"
       subtitle="Permanent record of admin actions. Entries cannot be edited or deleted."
     >
@@ -319,6 +286,9 @@ export function AdminAuditLog() {
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
       ) : null}
+      {state.loading && !state.data ? (
+        <LoadingState label="Loading the audit log" />
+      ) : null}
       {!state.loading && !state.error && !logs.items.length ? (
         <EmptyState
           title="No actions recorded"
@@ -334,59 +304,50 @@ export function AdminAuditLog() {
             {item.adminEmail ? ` · ${item.adminEmail}` : ''}
           </Text>
           <Text style={styles.muted}>
-            {item.entityType} #{item.entityId}
+            {prettyStatus(item.entityType)} #{item.entityId}
           </Text>
           <AuditValue oldValues={item.oldValues} newValues={item.newValues} />
           <Text style={styles.muted}>IP: {item.ipAddress ?? '—'}</Text>
         </Card>
       ))}
       <Pagination
+        scrollsToTop
         page={logs.page}
         totalPages={logs.totalPages}
         onChange={setPage}
       />
-    </AdminFrame>
+    </ScreenFrame>
   );
 }
 
 function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  cardTitle: {
-    color: theme.colors.ink,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  muted: {
-    color: theme.colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  badge: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  badgeActive: {
-    color: theme.colors.success,
-  },
-  badgeInactive: {
-    color: theme.colors.danger,
-  },
-  body: {
-    color: theme.colors.text,
-    fontSize: 15,
-    lineHeight: 22,
-  },
+    row: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    actions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    cardTitle: {
+      color: theme.colors.ink,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    muted: {
+      color: theme.colors.muted,
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    body: {
+      color: theme.colors.text,
+      fontSize: 15,
+      lineHeight: 22,
+    },
   });
 }

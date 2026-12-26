@@ -1,13 +1,13 @@
 import { AppearanceSettings } from '../AppearanceSettings';
-import { AdminFrame } from './AdminCommon';
+import { ScreenFrame } from '../ScreenFrame';
 
 export function AdminAppearance() {
   return (
-    <AdminFrame
+    <ScreenFrame
       title="Appearance"
       subtitle="Choose how the admin app looks on this device."
     >
       <AppearanceSettings />
-    </AdminFrame>
+    </ScreenFrame>
   );
 }

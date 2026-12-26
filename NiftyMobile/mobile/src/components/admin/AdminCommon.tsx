@@ -1,37 +1,19 @@
-import { useMemo, type PropsWithChildren } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useScreenTitle } from '../AppShell';
 import { useAppTheme } from '../../ThemeProvider';
-
-export function AdminFrame({
-  title,
-  subtitle,
-  children,
-}: PropsWithChildren<{ title: string; subtitle: string }>) {
-  const styles = useStyles();
-  useScreenTitle(title);
-  return (
-    <>
-      <Text style={styles.subtitle}>{subtitle}</Text>
-      {children}
-    </>
-  );
-}
 
 export function AdminMetric({
   label,
   value,
   note,
-  tone = 'leaf',
 }: {
   label: string;
   value: string;
   note?: string;
-  tone?: 'leaf' | 'blue' | 'ink' | 'mint';
 }) {
   const styles = useStyles();
   return (
-    <View style={[styles.metric, styles[`metric_${tone}`]]}>
+    <View style={styles.metric}>
       <Text style={styles.metricLabel}>{label}</Text>
       <Text style={styles.metricValue}>{value}</Text>
       {note ? <Text style={styles.metricNote}>{note}</Text> : null}
@@ -73,31 +55,14 @@ function useStyles() {
 
 function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-    subtitle: {
-      color: theme.colors.muted,
-      fontSize: 15,
-      lineHeight: 22,
-    },
     metric: {
-      padding: 18,
-      gap: 7,
+      flex: 1,
+      padding: 16,
+      gap: 5,
       borderWidth: 1,
       borderColor: theme.colors.line,
-      borderTopWidth: 3,
       borderRadius: theme.radius.card,
       backgroundColor: theme.colors.surface,
-    },
-    metric_leaf: {
-      borderTopColor: theme.colors.leafDeep,
-    },
-    metric_blue: {
-      borderTopColor: theme.colors.skyDeep,
-    },
-    metric_ink: {
-      borderTopColor: theme.colors.ink,
-    },
-    metric_mint: {
-      borderTopColor: '#45A875',
     },
     metricLabel: {
       color: theme.colors.muted,
@@ -106,7 +71,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     },
     metricValue: {
       color: theme.colors.ink,
-      fontSize: 24,
+      fontSize: 20,
       fontWeight: '800',
     },
     metricNote: {

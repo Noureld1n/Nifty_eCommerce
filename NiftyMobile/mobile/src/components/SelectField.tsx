@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useAppTheme } from '../ThemeProvider';
+import { Chevron } from './Chevron';
 
 export type SelectOption = {
   label: string;
@@ -53,7 +54,7 @@ export function SelectField({
         <Text style={[styles.value, !selectedLabel && styles.placeholder]}>
           {selectedLabel ?? placeholder}
         </Text>
-        <Text style={styles.chevron}>⌄</Text>
+        <Chevron direction="down" />
       </Pressable>
       <Modal
         animationType="slide"
@@ -119,6 +120,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   trigger: {
     minHeight: 50,
     paddingHorizontal: 14,
+    paddingVertical: 8,
     borderWidth: 1,
     borderColor: theme.colors.lineStrong,
     borderRadius: theme.radius.control,
@@ -126,6 +128,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
   },
   disabled: {
     opacity: 0.55,
@@ -133,14 +136,10 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   value: {
     color: theme.colors.text,
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
   },
   placeholder: {
     color: theme.colors.muted,
-  },
-  chevron: {
-    color: theme.colors.muted,
-    fontSize: 20,
   },
   overlay: {
     flex: 1,
@@ -175,7 +174,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     fontSize: 15,
   },
   optionTextSelected: {
-    color: theme.colors.leafDeep,
+    color: theme.colors.success,
     fontWeight: '700',
   },
   cancel: {
@@ -184,7 +183,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     justifyContent: 'center',
   },
   cancelText: {
-    color: theme.colors.skyDeep,
+    color: theme.colors.link,
     fontWeight: '700',
   },
   });

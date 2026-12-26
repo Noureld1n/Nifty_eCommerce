@@ -3,14 +3,13 @@ import { adminOrderApi } from '../../api/adminCommerceApi'
 import { Alert, Button, Field, Pager } from '../../components/ui'
 import { useFetch } from '../../hooks/useFetch'
 import { useTitle } from '../../hooks/useTitle'
-import { formatDate, normalizePage } from '../../lib/format'
+import { enumLabel, formatDate, normalizePage, orderBadge } from '../../lib/format'
 import './AdminCommerce.css'
 
 const ORDER_STATUSES = ['PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED']
 const PAYMENT_STATUSES = ['PENDING', 'COMPLETED', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED']
 const SHIPMENT_STATUSES = ['PENDING', 'PREPARING', 'IN_TRANSIT', 'DELIVERED', 'FAILED', 'RETURNED']
 const money = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(Number(value ?? 0))
-const pretty = (value) => value ? value.toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : '—'
 const addressText = (address) => address ? [address.street, address.city, address.state, address.zipcode, address.countryCode].filter(Boolean).join(', ') : '—'
 const dateInput = (value) => value ? value.slice(0, 16) : ''
 
@@ -76,20 +75,20 @@ export default function AdminOrdersPage() {
         <label className="admin-select"><span>Order status</span>
           <select value={statusFilter} onChange={(event) => { setPage(0); setStatusFilter(event.target.value) }}>
             <option value="">All statuses</option>
-            {ORDER_STATUSES.map((status) => <option key={status} value={status}>{pretty(status)}</option>)}
+            {ORDER_STATUSES.map((status) => <option key={status} value={status}>{enumLabel(status)}</option>)}
           </select>
         </label>
         <label className="admin-select"><span>Payment status</span>
           <select value={paymentFilter} onChange={(event) => { setPage(0); setPaymentFilter(event.target.value) }}>
             <option value="">All payment statuses</option>
-            {PAYMENT_STATUSES.map((status) => <option key={status} value={status}>{pretty(status)}</option>)}
+            {PAYMENT_STATUSES.map((status) => <option key={status} value={status}>{enumLabel(status)}</option>)}
           </select>
         </label>
       </div>
 
       <div className="table-wrap" aria-busy={loading}>
         <table className="table">
-          <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th><th>Payment</th><th /></tr></thead>
+          <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th><th>Payment</th><th>Action</th></tr></thead>
           <tbody>
             {list.items.map((order) => (
               <tr key={order.id}>
@@ -97,8 +96,8 @@ export default function AdminOrdersPage() {
                 <td><strong>{order.customerName}</strong><small>{order.customerEmail}</small></td>
                 <td>{formatDate(order.createdAt)}</td>
                 <td>{money(order.totalPrice)}</td>
-                <td><span className={`badge ${order.status === 'CANCELLED' ? 'badge--off' : 'badge--ok'}`}>{pretty(order.status)}</span></td>
-                <td>{pretty(order.paymentStatus)}</td>
+                <td><span className={orderBadge(order.status)}>{enumLabel(order.status)}</span></td>
+                <td>{enumLabel(order.paymentStatus)}</td>
                 <td><Button small variant="ghost" onClick={() => selectOrder(order)}>{String(selectedId) === String(order.id) ? 'Selected' : 'Manage'}</Button></td>
               </tr>
             ))}
@@ -134,7 +133,7 @@ export default function AdminOrdersPage() {
               <div className="admin-inline-form">
                 <label className="admin-select"><span>Set status</span>
                   <select value={orderStatus} onChange={(event) => setOrderStatus(event.target.value)}>
-                    {ORDER_STATUSES.map((status) => <option key={status} value={status}>{pretty(status)}</option>)}
+                    {ORDER_STATUSES.map((status) => <option key={status} value={status}>{enumLabel(status)}</option>)}
                   </select>
                 </label>
                 <Button small loading={busy} disabled={orderStatus === selectedOrder.status}
@@ -144,7 +143,7 @@ export default function AdminOrdersPage() {
               <div className="admin-inline-form">
                 <label className="admin-select"><span>Set payment status</span>
                   <select value={paymentStatus} onChange={(event) => setPaymentStatus(event.target.value)}>
-                    {PAYMENT_STATUSES.map((status) => <option key={status} value={status}>{pretty(status)}</option>)}
+                    {PAYMENT_STATUSES.map((status) => <option key={status} value={status}>{enumLabel(status)}</option>)}
                   </select>
                 </label>
                 <Button small variant="ghost" loading={busy} disabled={paymentStatus === selectedOrder.paymentStatus}
@@ -167,7 +166,7 @@ export default function AdminOrdersPage() {
               <div className="admin-form__row">
                 <label className="field"><span>Shipment status</span>
                   <select value={shipment.status} onChange={(event) => setShipment((value) => ({ ...value, status: event.target.value }))}>
-                    {SHIPMENT_STATUSES.map((status) => <option key={status} value={status}>{pretty(status)}</option>)}
+                    {SHIPMENT_STATUSES.map((status) => <option key={status} value={status}>{enumLabel(status)}</option>)}
                   </select>
                 </label>
                 <Field label="Carrier" maxLength={100} value={shipment.carrier} onChange={(event) => setShipment((value) => ({ ...value, carrier: event.target.value }))} />

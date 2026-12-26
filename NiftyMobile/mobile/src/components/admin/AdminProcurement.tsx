@@ -1,32 +1,39 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Text, View, StyleSheet } from 'react-native';
-import { adminCatalogApi, adminProcurementApi } from '../../api/adminCommerceApi';
+import {
+  adminCatalogApi,
+  adminProcurementApi,
+} from '../../api/adminCommerceApi';
 import type {
-  AdminProduct,
   ProcurementContact,
   ProcurementContactPayload,
   ProcurementPackageItemPayload,
 } from '../../api/adminTypes';
 import { useApiResource } from '../../hooks/useApiResource';
+import { useFeedback } from '../../hooks/useFeedback';
 import {
   errorMessage,
   formatDate,
   formatMoney,
   normalizePage,
+  parseDateTime,
+  PHONE_MESSAGE,
+  PHONE_RE,
+  variantLabel,
 } from '../../lib/commerce';
 import { useAppTheme } from '../../ThemeProvider';
 import { Pagination } from '../Pagination';
 import { SelectField } from '../SelectField';
 import {
-  Alert,
+  Badge,
   Button,
   Card,
   EmptyState,
   ErrorState,
-  PageTitle,
+  SectionTitle,
   TextField,
 } from '../ui';
-import { AdminFrame } from './AdminCommon';
+import { ScreenFrame } from '../ScreenFrame';
 
 type ContactForm = {
   name: string;
@@ -43,20 +50,6 @@ function contactPayload(form: ContactForm): ProcurementContactPayload {
     email: form.email.trim() || null,
     phone: form.phone.trim() || null,
   };
-}
-
-function variantLabel(variant: NonNullable<AdminProduct['variants']>[number]) {
-  return [
-    variant.size,
-    variant.color,
-    variant.material,
-    variant.sizeLabel,
-    variant.volumeMl ? `${variant.volumeMl} ml` : null,
-    variant.formulation,
-    variant.additionalDescription,
-  ]
-    .filter(Boolean)
-    .join(' · ') || 'Standard';
 }
 
 export function AdminProcurement() {
@@ -121,8 +114,15 @@ export function AdminProcurement() {
   const [lineLabels, setLineLabels] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { error, notice, setError, setNotice, scrollToTop } = useFeedback();
+
+  function changeReceipt(key: keyof typeof receipt, value: string) {
+    setReceipt((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function changeLine(key: keyof typeof lineForm, value: string) {
+    setLineForm((previous) => ({ ...previous, [key]: value }));
+  }
 
   function editContact(kind: ContactKind, contact: ProcurementContact) {
     const form = {
@@ -147,6 +147,10 @@ export function AdminProcurement() {
     const id = isProvider ? providerEditId : accountableEditId;
     if (!form.name.trim()) {
       setError('Name is required.');
+      return;
+    }
+    if (form.phone.trim() && !PHONE_RE.test(form.phone.trim())) {
+      setError(PHONE_MESSAGE);
       return;
     }
     setBusy(true);
@@ -262,6 +266,11 @@ export function AdminProcurement() {
       setError('Add at least one product variant to receive stock.');
       return;
     }
+    const purchaseDate = parseDateTime(receipt.purchaseDate);
+    if (receipt.purchaseDate.trim() && !purchaseDate) {
+      setError('Enter the purchase date like 2026-11-15 10:30.');
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
@@ -269,11 +278,7 @@ export function AdminProcurement() {
       await adminProcurementApi.receivePackage({
         providerId: Number(receipt.providerId),
         accountableId: Number(receipt.accountableId),
-        purchaseDate: receipt.purchaseDate
-          ? receipt.purchaseDate.length === 16
-            ? `${receipt.purchaseDate}:00`
-            : receipt.purchaseDate
-          : null,
+        purchaseDate,
         referenceNumber: receipt.referenceNumber.trim() || null,
         notes: receipt.notes.trim() || null,
         items: lines,
@@ -290,6 +295,7 @@ export function AdminProcurement() {
       packagesState.reload();
       productsState.reload();
       setNotice('Stock receipt saved and inventory updated.');
+      scrollToTop();
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
@@ -306,16 +312,9 @@ export function AdminProcurement() {
     cancelEdit: () => void,
   ) {
     const label = kind === 'provider' ? 'Provider' : 'Accountable';
-    return (
-      <Card>
-        <PageTitle
-          title={`${label}s`}
-          subtitle={
-            kind === 'provider'
-              ? 'Suppliers used for incoming stock.'
-              : 'Staff responsible for receiving stock.'
-          }
-        />
+    // Editing happens in place of the contact; otherwise the form adds a new one.
+    const contactForm = (
+      <>
         <TextField
           label="Name"
           value={form.name}
@@ -350,37 +349,55 @@ export function AdminProcurement() {
             onPress={() => void saveContact(kind)}
           />
           {editingId !== null ? (
-            <Button
-              title="Cancel"
-              variant="ghost"
-              onPress={cancelEdit}
-            />
+            <Button title="Cancel" variant="ghost" onPress={cancelEdit} />
           ) : null}
         </View>
-        {contacts.map((contact) => (
-          <View key={contact.id} style={styles.contact}>
-            <Text style={styles.title}>{contact.name}</Text>
-            <Text style={styles.muted}>
-              {contact.email || 'No email'} · {contact.phone || 'No phone'}
-            </Text>
-            <Text style={styles.muted}>
-              {contact.active ? 'Active' : 'Inactive'}
-            </Text>
-            <View style={styles.actionRow}>
-              <Button
-                title="Edit"
-                variant="secondary"
-                onPress={() => editContact(kind, contact)}
-              />
-              <Button
-                title={contact.active ? 'Deactivate' : 'Activate'}
-                variant="ghost"
-                busy={busyId === `${kind}-${contact.id}`}
-                onPress={() => void toggleContact(kind, contact)}
-              />
+      </>
+    );
+    return (
+      <Card>
+        <SectionTitle
+          title={`${label}s`}
+          subtitle={
+            kind === 'provider'
+              ? 'Suppliers used for incoming stock.'
+              : 'Staff responsible for receiving stock.'
+          }
+        />
+        {editingId === null ? contactForm : null}
+        {contacts.map((contact) =>
+          contact.id === editingId ? (
+            <View key={contact.id} style={styles.contact}>
+              {contactForm}
             </View>
-          </View>
-        ))}
+          ) : (
+            <View key={contact.id} style={styles.contact}>
+              <View style={styles.contactHeading}>
+                <Text style={styles.title}>{contact.name}</Text>
+                <Badge
+                  label={contact.active ? 'Active' : 'Inactive'}
+                  tone={contact.active ? 'success' : 'neutral'}
+                />
+              </View>
+              <Text style={styles.muted}>
+                {contact.email || 'No email'} · {contact.phone || 'No phone'}
+              </Text>
+              <View style={styles.actionRow}>
+                <Button
+                  title="Edit"
+                  variant="secondary"
+                  onPress={() => editContact(kind, contact)}
+                />
+                <Button
+                  title={contact.active ? 'Deactivate' : 'Activate'}
+                  variant="ghost"
+                  busy={busyId === `${kind}-${contact.id}`}
+                  onPress={() => void toggleContact(kind, contact)}
+                />
+              </View>
+            </View>
+          ),
+        )}
         {contacts.length === 0 ? (
           <Text style={styles.muted}>No {label.toLowerCase()}s yet.</Text>
         ) : null}
@@ -389,12 +406,12 @@ export function AdminProcurement() {
   }
 
   return (
-    <AdminFrame
+    <ScreenFrame
       title="Procurement & stock"
       subtitle="Manage suppliers, accountable staff, and received inventory."
+      error={error}
+      notice={notice}
     >
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
       {providersState.error ? (
         <ErrorState
           message={`Providers: ${providersState.error}`}
@@ -430,16 +447,14 @@ export function AdminProcurement() {
         },
       )}
       <Card>
-        <PageTitle
+        <SectionTitle
           title="Receive stock"
           subtitle="Recording a receipt adds its quantities to variant inventory."
         />
         <SelectField
           label="Provider"
           value={receipt.providerId}
-          onChange={(value) =>
-            setReceipt((previous) => ({ ...previous, providerId: value }))
-          }
+          onChange={(value) => changeReceipt('providerId', value)}
           options={[
             { value: '', label: 'Select provider' },
             ...providers
@@ -453,9 +468,7 @@ export function AdminProcurement() {
         <SelectField
           label="Accountable"
           value={receipt.accountableId}
-          onChange={(value) =>
-            setReceipt((previous) => ({ ...previous, accountableId: value }))
-          }
+          onChange={(value) => changeReceipt('accountableId', value)}
           options={[
             { value: '', label: 'Select accountable' },
             ...accountables
@@ -469,25 +482,20 @@ export function AdminProcurement() {
         <TextField
           label="Purchase date (local time, optional)"
           value={receipt.purchaseDate}
-          onChangeText={(value) =>
-            setReceipt((previous) => ({ ...previous, purchaseDate: value }))
-          }
-          placeholder="YYYY-MM-DDTHH:mm"
+          onChangeText={(value) => changeReceipt('purchaseDate', value)}
+          placeholder="YYYY-MM-DD HH:mm"
+          hint="Example: 2026-11-15 10:30"
         />
         <TextField
           label="Reference number"
           value={receipt.referenceNumber}
-          onChangeText={(value) =>
-            setReceipt((previous) => ({ ...previous, referenceNumber: value }))
-          }
+          onChangeText={(value) => changeReceipt('referenceNumber', value)}
           maxLength={100}
         />
         <TextField
           label="Package notes"
           value={receipt.notes}
-          onChangeText={(value) =>
-            setReceipt((previous) => ({ ...previous, notes: value }))
-          }
+          onChangeText={(value) => changeReceipt('notes', value)}
           multiline
         />
         {productsState.error ? (
@@ -499,9 +507,7 @@ export function AdminProcurement() {
         <SelectField
           label="Product variant"
           value={lineForm.variantItemId}
-          onChange={(value) =>
-            setLineForm((previous) => ({ ...previous, variantItemId: value }))
-          }
+          onChange={(value) => changeLine('variantItemId', value)}
           disabled={productsState.loading}
           options={[
             { value: '', label: 'Select a variant' },
@@ -516,9 +522,7 @@ export function AdminProcurement() {
             <TextField
               label="Quantity"
               value={lineForm.quantity}
-              onChangeText={(value) =>
-                setLineForm((previous) => ({ ...previous, quantity: value }))
-              }
+              onChangeText={(value) => changeLine('quantity', value)}
               keyboardType="number-pad"
             />
           </View>
@@ -526,9 +530,7 @@ export function AdminProcurement() {
             <TextField
               label="Unit cost (EGP)"
               value={lineForm.unitCost}
-              onChangeText={(value) =>
-                setLineForm((previous) => ({ ...previous, unitCost: value }))
-              }
+              onChangeText={(value) => changeLine('unitCost', value)}
               keyboardType="decimal-pad"
             />
           </View>
@@ -536,9 +538,7 @@ export function AdminProcurement() {
         <TextField
           label="Line notes"
           value={lineForm.notes}
-          onChangeText={(value) =>
-            setLineForm((previous) => ({ ...previous, notes: value }))
-          }
+          onChangeText={(value) => changeLine('notes', value)}
         />
         <Button
           title="Add item to package"
@@ -591,7 +591,10 @@ export function AdminProcurement() {
         />
       </Card>
       <Card>
-        <PageTitle title="Received packages" subtitle="Recent stock receipts." />
+        <SectionTitle
+          title="Received packages"
+          subtitle="Recent stock receipts."
+        />
         {packagesState.error ? (
           <ErrorState
             message={packagesState.error}
@@ -625,9 +628,7 @@ export function AdminProcurement() {
                 {formatMoney(line.unitCost)} = {formatMoney(line.lineTotal)}
               </Text>
             ))}
-            {item.notes ? (
-              <Text style={styles.muted}>{item.notes}</Text>
-            ) : null}
+            {item.notes ? <Text style={styles.muted}>{item.notes}</Text> : null}
           </View>
         ))}
         <Pagination
@@ -636,52 +637,59 @@ export function AdminProcurement() {
           onChange={setPackagePage}
         />
       </Card>
-    </AdminFrame>
+    </ScreenFrame>
   );
 }
 
 function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-  actionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-  },
-  contact: {
-    paddingTop: 12,
-    gap: 7,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: theme.colors.line,
-  },
-  title: {
-    color: theme.colors.ink,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  muted: {
-    color: theme.colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  flex: {
-    flex: 1,
-  },
-  line: {
-    paddingVertical: 10,
-    gap: 5,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.line,
-  },
-  package: {
-    paddingVertical: 10,
-    gap: 5,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.line,
-  },
+    actionRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 8,
+    },
+    contact: {
+      paddingTop: 12,
+      gap: 7,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.colors.line,
+    },
+    contactHeading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    title: {
+      flexShrink: 1,
+      color: theme.colors.ink,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    muted: {
+      color: theme.colors.muted,
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    row: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    flex: {
+      flex: 1,
+    },
+    line: {
+      paddingVertical: 10,
+      gap: 5,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.colors.line,
+    },
+    package: {
+      paddingVertical: 10,
+      gap: 5,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.colors.line,
+    },
   });
 }

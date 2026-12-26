@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -11,8 +12,9 @@ import { adminAnalyticsApi } from '../../api/adminCommerceApi';
 import { useApiResource } from '../../hooks/useApiResource';
 import { formatMoney, prettyStatus } from '../../lib/commerce';
 import { useAppTheme } from '../../ThemeProvider';
-import { AdminFrame, AdminMetric } from './AdminCommon';
-import { Card, EmptyState, ErrorState, PageTitle } from '../ui';
+import { ScreenFrame } from '../ScreenFrame';
+import { AdminMetric } from './AdminCommon';
+import { Card, EmptyState, ErrorState, LoadingState, SectionTitle } from '../ui';
 
 const RANGES = [
   { value: 'DAY', label: 'Day' },
@@ -72,6 +74,8 @@ function niceScale(maximum: number, targetTicks = 4) {
 }
 
 const CHART_HEIGHT = 196;
+// SVG text does not inherit the app font on web.
+const CHART_FONT = Platform.select({ web: 'system-ui, sans-serif' });
 const PLOT_TOP = 12;
 const PLOT_BOTTOM = 30;
 const PLOT_LEFT = 44;
@@ -144,7 +148,7 @@ function FinanceChart({
     .join(' ');
   // Labels are counted back from the newest point, so the last label is
   // always shown and never collides with its neighbour.
-  const labelInterval = Math.max(1, Math.ceil(chartPoints.length / 8));
+  const labelInterval = Math.max(1, Math.ceil(chartPoints.length / 6));
   // With many points, dots would crowd the lines: only mark the latest one.
   const showAllMarkers = chartPoints.length <= 16;
 
@@ -187,7 +191,8 @@ function FinanceChart({
                 x={plotLeft - 7}
                 y={yFor(tick) + 3}
                 fill={theme.colors.muted}
-                fontSize={9}
+                fontSize={11}
+                fontFamily={CHART_FONT}
                 textAnchor="end"
               >
                 {axisLabel(tick)}
@@ -238,7 +243,8 @@ function FinanceChart({
                   x={xFor(index)}
                   y={CHART_HEIGHT - 7}
                   fill={theme.colors.muted}
-                  fontSize={9}
+                  fontSize={11}
+                fontFamily={CHART_FONT}
                   textAnchor="middle"
                 >
                   {periodLabel(point.period, range)}
@@ -262,17 +268,14 @@ function ProgressItem({
   value,
   maximum,
   detail,
-  color,
 }: {
   label: string;
   value: number;
   maximum: number;
-  detail: string;
-  color?: string;
+  detail?: string;
 }) {
   const { theme } = useAppTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const resolvedColor = color ?? theme.colors.leafDeep;
   const width = maximum > 0 ? Math.min(100, (value / maximum) * 100) : 0;
   return (
     <View style={styles.progressItem}>
@@ -284,13 +287,10 @@ function ProgressItem({
       </View>
       <View style={styles.track}>
         <View
-          style={[
-            styles.trackFill,
-            { width: `${width}%`, backgroundColor: resolvedColor },
-          ]}
+          style={[styles.trackFill, { width: `${width}%` }]}
         />
       </View>
-      <Text style={styles.muted}>{detail}</Text>
+      {detail ? <Text style={styles.muted}>{detail}</Text> : null}
     </View>
   );
 }
@@ -311,31 +311,15 @@ export function AdminOverview() {
     range === 'DAY' ? 'Past 24 hours' : range === 'MONTH' ? 'Past 30 days' : 'Past 12 months';
 
   return (
-    <AdminFrame
-      title="Business overview"
-      subtitle="Sales, purchasing, inventory, and supplier performance in one place."
+    <ScreenFrame
+      title="Overview"
+      subtitle="Sales, purchasing, stock and suppliers."
     >
-      <View style={styles.hero}>
-        <View style={styles.heroTop}>
-          <Text style={styles.kicker}>NIFTY · ADMIN INTELLIGENCE</Text>
-          <View style={styles.liveBadge}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>LIVE</Text>
-          </View>
-        </View>
-        <Text style={styles.heroTitle}>Your store, at a glance.</Text>
-        <Text style={styles.heroCopy}>
-          Revenue, stock, and fulfilment — all in one place.
-        </Text>
-      </View>
-
       {state.error ? (
         <ErrorState message={state.error} onRetry={state.reload} />
       ) : null}
       {!dashboard && state.loading ? (
-        <Card>
-          <Text style={styles.muted}>Loading business overview…</Text>
-        </Card>
+        <LoadingState label="Loading overview" />
       ) : null}
       {summary && dashboard ? (
         <>
@@ -345,7 +329,6 @@ export function AdminOverview() {
                 label="Paid sales"
                 value={formatMoney(summary.salesRevenue)}
                 note={`${summary.paidOrders} paid orders`}
-                tone="leaf"
               />
             </View>
             <View style={styles.metricCell}>
@@ -353,7 +336,6 @@ export function AdminOverview() {
                 label="Procurement"
                 value={formatMoney(summary.procurementSpend)}
                 note="Recorded receipts"
-                tone="blue"
               />
             </View>
             <View style={styles.metricCell}>
@@ -361,7 +343,6 @@ export function AdminOverview() {
                 label="Gross profit"
                 value={formatMoney(summary.grossProfit)}
                 note={`${formatMoney(summary.costOfGoodsSold)} estimated cost`}
-                tone="ink"
               />
             </View>
             <View style={styles.metricCell}>
@@ -369,15 +350,14 @@ export function AdminOverview() {
                 label="Sellable stock"
                 value={summary.inventoryUnits.toLocaleString()}
                 note={`${formatMoney(summary.inventoryRetailValue)} retail value`}
-                tone="mint"
               />
             </View>
           </View>
 
           <Card>
-            <PageTitle
+            <SectionTitle
               title="Sales & purchasing"
-              subtitle={`${rangeLabel} · ${offset === 0 ? 'current period' : `${offset} periods ago`}`}
+              subtitle={`${rangeLabel}${offset === 0 ? '' : `, ${offset} ${offset === 1 ? 'period' : 'periods'} earlier`}`}
             />
             <View style={styles.controlRow}>
               <View style={styles.rangeTabs}>
@@ -439,9 +419,9 @@ export function AdminOverview() {
           </Card>
 
           <Card>
-            <PageTitle
-              title="Inventory mix"
-              subtitle={`${summary.lowStockVariants} low-stock · ${summary.outOfStockVariants} out of stock`}
+            <SectionTitle
+              title="Stock by type"
+              subtitle={`${summary.lowStockVariants} low on stock, ${summary.outOfStockVariants} out of stock`}
             />
             {dashboard.inventoryByType.length ? (
               <View style={styles.progressList}>
@@ -455,31 +435,25 @@ export function AdminOverview() {
                       ...dashboard.inventoryByType.map((entry) => entry.units),
                     )}
                     detail={`${formatMoney(item.retailValue)} potential retail`}
-                    color={theme.colors.leafDeep}
                   />
                 ))}
               </View>
             ) : (
               <Text style={styles.muted}>No active catalog inventory is available.</Text>
             )}
-            <View style={styles.stockSummary}>
-              <Text style={styles.summaryPill}>
-                Cost basis {formatMoney(summary.inventoryCost)}
-              </Text>
-              <Text style={styles.summaryPill}>
-                {summary.outOfStockVariants} out of stock
-              </Text>
-            </View>
+            <Text style={styles.muted}>
+              Purchase cost {formatMoney(summary.inventoryCost)}
+            </Text>
           </Card>
 
           <Card>
-            <PageTitle
-              title="Order flow"
+            <SectionTitle
+              title="Orders by status"
               subtitle={`${summary.totalOrders.toLocaleString()} orders across all statuses`}
             />
             {dashboard.ordersByStatus.length ? (
               <View style={styles.progressList}>
-                {dashboard.ordersByStatus.map((item, index) => (
+                {dashboard.ordersByStatus.map((item) => (
                   <ProgressItem
                     key={item.status}
                     label={prettyStatus(item.status)}
@@ -488,12 +462,6 @@ export function AdminOverview() {
                       1,
                       ...dashboard.ordersByStatus.map((entry) => entry.count),
                     )}
-                    detail={`${item.count.toLocaleString()} orders`}
-                    color={
-                      index % 2 === 0
-                        ? theme.colors.skyDeep
-                        : theme.colors.leafDeep
-                    }
                   />
                 ))}
               </View>
@@ -503,13 +471,13 @@ export function AdminOverview() {
           </Card>
 
           <Card>
-            <PageTitle
+            <SectionTitle
               title="Sellable stock by supplier"
               subtitle="Available units and their purchase cost basis."
             />
             {dashboard.providers.length ? (
               <View style={styles.progressList}>
-                {dashboard.providers.map((provider, index) => (
+                {dashboard.providers.map((provider) => (
                   <ProgressItem
                     key={provider.providerId}
                     label={provider.providerName}
@@ -519,11 +487,6 @@ export function AdminOverview() {
                       ...dashboard.providers.map((item) => item.sellableUnits),
                     )}
                     detail={`${formatMoney(provider.sellableCost)} cost · ${formatMoney(provider.sellableRetailValue)} retail`}
-                    color={
-                      index % 2 === 0
-                        ? theme.colors.leafDeep
-                        : theme.colors.skyDeep
-                    }
                   />
                 ))}
               </View>
@@ -533,13 +496,13 @@ export function AdminOverview() {
           </Card>
 
           <Card>
-            <PageTitle
+            <SectionTitle
               title="Best-selling suppliers"
               subtitle="Ranked by completed units sold across their products."
             />
             {dashboard.providerSales.length ? (
               <View style={styles.progressList}>
-                {dashboard.providerSales.map((provider, index) => (
+                {dashboard.providerSales.map((provider) => (
                   <ProgressItem
                     key={provider.providerName}
                     label={provider.providerName}
@@ -549,11 +512,6 @@ export function AdminOverview() {
                       ...dashboard.providerSales.map((item) => item.unitsSold),
                     )}
                     detail={`${provider.productsSold} products sold`}
-                    color={
-                      index % 2 === 0
-                        ? theme.colors.skyDeep
-                        : theme.colors.leafDeep
-                    }
                   />
                 ))}
               </View>
@@ -563,7 +521,7 @@ export function AdminOverview() {
           </Card>
 
           <Card>
-            <PageTitle
+            <SectionTitle
               title="Top products"
               subtitle="Ranked by completed sales revenue."
             />
@@ -572,7 +530,7 @@ export function AdminOverview() {
                 {dashboard.topProducts.map((item, index) => (
                   <View key={item.productName} style={styles.rankedItem}>
                     <Text style={styles.rank}>
-                      {String(index + 1).padStart(2, '0')}
+                      {index + 1}
                     </Text>
                     <View style={styles.productDetails}>
                       <Text numberOfLines={1} style={styles.rowTitle}>
@@ -595,64 +553,12 @@ export function AdminOverview() {
           </Text>
         </>
       ) : null}
-    </AdminFrame>
+    </ScreenFrame>
   );
 }
 
 function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   return StyleSheet.create({
-  hero: {
-    padding: 20,
-    gap: 7,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.card,
-    backgroundColor: theme.colors.surface,
-  },
-  heroTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  kicker: {
-    color: theme.colors.leafDeep,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-  },
-  liveBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.successBackground,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: theme.colors.success,
-  },
-  liveText: {
-    color: theme.colors.success,
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  heroTitle: {
-    color: theme.colors.ink,
-    fontSize: 23,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  heroCopy: {
-    color: theme.colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-  },
   metricGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -676,7 +582,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     backgroundColor: theme.colors.surfaceAlt,
   },
   rangeTab: {
-    minHeight: 34,
+    minHeight: 40,
     paddingHorizontal: 11,
     alignItems: 'center',
     justifyContent: 'center',
@@ -684,7 +590,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   },
   rangeTabSelected: {
     backgroundColor: theme.colors.surface,
-    shadowColor: theme.colors.ink,
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 3,
@@ -692,19 +598,19 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   },
   rangeText: {
     color: theme.colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
   rangeTextSelected: {
-    color: theme.colors.leafDeep,
+    color: theme.colors.success,
   },
   periodNav: {
     flexDirection: 'row',
     gap: 6,
   },
   periodButton: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -743,7 +649,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   },
   chartEmptyMessage: {
     color: theme.colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     textAlign: 'center',
   },
   progressList: {
@@ -760,7 +666,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   },
   progressValue: {
     color: theme.colors.ink,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '800',
   },
   track: {
@@ -771,22 +677,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   },
   trackFill: {
     height: '100%',
+    backgroundColor: theme.colors.leafDeep,
     borderRadius: theme.radius.pill,
-  },
-  stockSummary: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-  summaryPill: {
-    overflow: 'hidden',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.surfaceAlt,
-    color: theme.colors.muted,
-    fontSize: 11,
-    fontWeight: '700',
   },
   rankedList: {
     gap: 4,
@@ -800,7 +692,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     borderBottomColor: theme.colors.line,
   },
   rank: {
-    color: theme.colors.leafDeep,
+    color: theme.colors.success,
     fontSize: 14,
     fontWeight: '800',
   },
@@ -810,24 +702,24 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
   },
   rowTitle: {
     color: theme.colors.ink,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
   muted: {
     color: theme.colors.muted,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 17,
   },
   note: {
     color: theme.colors.muted,
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
   },
   disclaimer: {
     paddingHorizontal: 4,
     paddingBottom: 8,
     color: theme.colors.muted,
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
   },
   });

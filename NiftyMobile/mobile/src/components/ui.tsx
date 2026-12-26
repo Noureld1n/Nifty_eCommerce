@@ -13,9 +13,10 @@ import { useAppTheme } from '../ThemeProvider';
 type ButtonProps = {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   disabled?: boolean;
   busy?: boolean;
+  accessibilityLabel?: string;
 };
 
 export function Button({
@@ -24,12 +25,14 @@ export function Button({
   variant = 'primary',
   disabled = false,
   busy = false,
+  accessibilityLabel,
 }: ButtonProps) {
   const { styles, theme } = useStyles();
   const unavailable = disabled || busy;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: unavailable, busy }}
       disabled={unavailable}
       onPress={onPress}
@@ -42,7 +45,13 @@ export function Button({
     >
       {busy ? (
         <ActivityIndicator
-          color={variant === 'primary' ? theme.colors.ink : theme.colors.skyDeep}
+          color={
+            variant === 'primary'
+              ? theme.colors.onLeaf
+              : variant === 'danger'
+                ? theme.colors.danger
+                : theme.colors.link
+          }
         />
       ) : (
         <Text style={[styles.buttonText, styles[`buttonText_${variant}`]]}>
@@ -50,6 +59,67 @@ export function Button({
         </Text>
       )}
     </Pressable>
+  );
+}
+
+/** Left-aligned text link, for going back or to a related screen. */
+export function TextLink({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { styles } = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && styles.buttonPressed]}
+    >
+      <Text style={styles.linkText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const { styles } = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked }}
+      onPress={() => onChange(!checked)}
+      style={styles.checkbox}
+    >
+      <View style={[styles.checkboxBox, checked && styles.checkboxBoxChecked]}>
+        {checked ? <Text style={styles.checkboxMark}>✓</Text> : null}
+      </View>
+      <Text style={styles.checkboxLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Badge({
+  label,
+  tone = 'neutral',
+}: {
+  label: string;
+  tone?: 'neutral' | 'success' | 'danger';
+}) {
+  const { styles } = useStyles();
+  return (
+    <View style={[styles.badge, styles[`badge_${tone}`]]}>
+      <Text style={[styles.badgeText, styles[`badgeText_${tone}`]]}>{label}</Text>
+    </View>
   );
 }
 
@@ -118,7 +188,7 @@ export function Card({ children }: PropsWithChildren) {
   return <View style={styles.card}>{children}</View>;
 }
 
-export function PageTitle({
+export function SectionTitle({
   title,
   subtitle,
 }: {
@@ -127,8 +197,10 @@ export function PageTitle({
 }) {
   const { styles } = useStyles();
   return (
-    <View style={styles.pageTitle}>
-      <Text style={styles.title}>{title}</Text>
+    <View style={styles.sectionTitle}>
+      <Text accessibilityRole="header" style={styles.title}>
+        {title}
+      </Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
   );
@@ -201,6 +273,9 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     borderColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
   },
+  button_danger: {
+    backgroundColor: theme.colors.dangerBackground,
+  },
   button_ghost: {
     backgroundColor: 'transparent',
   },
@@ -214,14 +289,86 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     fontSize: 16,
     fontWeight: '700',
   },
+  buttonText_danger: {
+    color: theme.colors.danger,
+  },
   buttonText_primary: {
-    color: theme.colors.ink,
+    color: theme.colors.onLeaf,
   },
   buttonText_secondary: {
     color: theme.colors.ink,
   },
   buttonText_ghost: {
-    color: theme.colors.skyDeep,
+    color: theme.colors.link,
+  },
+  link: {
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+  },
+  linkText: {
+    color: theme.colors.link,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  checkbox: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  checkboxBox: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: theme.colors.lineStrong,
+    borderRadius: 7,
+    backgroundColor: theme.colors.surface,
+  },
+  checkboxBoxChecked: {
+    borderColor: theme.colors.leaf,
+    backgroundColor: theme.colors.leaf,
+  },
+  checkboxMark: {
+    color: theme.colors.onLeaf,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: '800',
+  },
+  checkboxLabel: {
+    flex: 1,
+    color: theme.colors.text,
+    fontSize: 15,
+  },
+  badge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: theme.radius.pill,
+  },
+  badge_neutral: {
+    backgroundColor: theme.colors.surfaceAlt,
+  },
+  badge_success: {
+    backgroundColor: theme.colors.successBackground,
+  },
+  badge_danger: {
+    backgroundColor: theme.colors.dangerBackground,
+  },
+  badgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  badgeText_neutral: {
+    color: theme.colors.muted,
+  },
+  badgeText_success: {
+    color: theme.colors.success,
+  },
+  badgeText_danger: {
+    color: theme.colors.danger,
   },
   field: {
     gap: 7,
@@ -299,14 +446,14 @@ function createStyles(theme: ReturnType<typeof useAppTheme>['theme']) {
     borderRadius: theme.radius.card,
     backgroundColor: theme.colors.surface,
   },
-  pageTitle: {
-    gap: 6,
+  sectionTitle: {
+    gap: 4,
   },
   title: {
     color: theme.colors.ink,
-    fontSize: 28,
+    fontSize: 20,
     fontWeight: '800',
-    letterSpacing: -0.5,
+    letterSpacing: -0.3,
   },
   subtitle: {
     color: theme.colors.muted,

@@ -1,47 +1,19 @@
-import { router } from 'expo-router';
-import { View, StyleSheet } from 'react-native';
-import { Button, PageTitle } from '../ui';
-import { AdminFrame } from './AdminCommon';
-
-const TOOLS = [
-  ['Promotions', '/admin/promotions'],
-  ['Procurement & stock', '/admin/procurement'],
-  ['Users', '/admin/users'],
-  ['Customer feedback', '/admin/feedback'],
-  ['Audit log', '/admin/audit-log'],
-] as const;
+import { MenuList } from '../MenuList';
+import { ScreenFrame } from '../ScreenFrame';
 
 export function AdminMenu() {
   return (
-    <AdminFrame
-      title="Admin tools"
-      subtitle="Choose an administration workflow."
-    >
-      <PageTitle title="Operations" />
-      <View style={styles.list}>
-        {TOOLS.map(([title, href]) => (
-          <Button
-            key={href}
-            title={title}
-            variant="secondary"
-            onPress={() => router.push(href)}
-          />
-        ))}
-      </View>
-      <PageTitle title="Preferences" />
-      <View style={styles.list}>
-        <Button
-          title="Appearance"
-          variant="secondary"
-          onPress={() => router.push('/admin/appearance')}
-        />
-      </View>
-    </AdminFrame>
+    <ScreenFrame title="More" subtitle="Everything else you manage in the store.">
+      <MenuList
+        items={[
+          { label: 'Promotions', href: '/admin/promotions' },
+          { label: 'Procurement & stock', href: '/admin/procurement' },
+          { label: 'Users', href: '/admin/users' },
+          { label: 'Customer feedback', href: '/admin/feedback' },
+          { label: 'Audit log', href: '/admin/audit-log' },
+          { label: 'Appearance', href: '/admin/appearance' },
+        ]}
+      />
+    </ScreenFrame>
   );
 }
-
-const styles = StyleSheet.create({
-  list: {
-    gap: 10,
-  },
-});
