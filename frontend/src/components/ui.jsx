@@ -28,6 +28,12 @@ const EyeIcon = ({ off }) => (
   </svg>
 )
 
+export const MailIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3.5 6h17v12h-17zM4 6.5l8 6.5 8-6.5" />
+  </svg>
+)
+
 /** Labelled input. type="password" gets a show/hide toggle. as="textarea" renders a textarea. */
 export function Field({ label, error, hint, optional = false, as = 'input', type = 'text', children, ...props }) {
   const id = useId()

@@ -153,8 +153,8 @@ function CartDrawer({ open, onClose, triggerRef }) {
           {error && <p className="cart-drawer__message cart-drawer__message--error" role="alert">{error}</p>}
           {!loading && !error && items.length === 0 && (
             <div className="cart-drawer__empty">
-              <p>Your cart is empty.</p>
-              <Link to="/shop" onClick={onClose}>Explore the shop</Link>
+              <p>Your cart is empty</p>
+              <Link to="/shop" onClick={onClose}>Browse the shop</Link>
             </div>
           )}
           {!loading && !error && items.map((item) => (
@@ -190,16 +190,33 @@ export default function AppNavigation({ links }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [cartOpen, setCartOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const menuRefs = useRef([])
   const cartButtonRef = useRef(null)
   const navLinks = links ?? (user?.role === 'ROLE_ADMIN' ? ADMIN_LINKS : user?.role === 'ROLE_CUSTOMER' ? CUSTOMER_LINKS : GUEST_LINKS)
 
   useEffect(() => {
+    setMenuOpen(false)
     menuRefs.current.forEach((menu) => {
       if (menu) menu.open = false
     })
   }, [pathname])
+
+  // Dropdowns close on an outside click or Escape, like any other menu.
+  useEffect(() => {
+    function closeMenus(event) {
+      menuRefs.current.forEach((menu) => {
+        if (menu && (event.key === 'Escape' || (event.type === 'pointerdown' && !menu.contains(event.target)))) menu.open = false
+      })
+    }
+    document.addEventListener('pointerdown', closeMenus)
+    document.addEventListener('keydown', closeMenus)
+    return () => {
+      document.removeEventListener('pointerdown', closeMenus)
+      document.removeEventListener('keydown', closeMenus)
+    }
+  }, [])
 
   const closeCart = useCallback(() => setCartOpen(false), [])
 
@@ -216,7 +233,7 @@ export default function AppNavigation({ links }) {
           <Link to="/shop" className="app-nav__brand" aria-label="Nifty shop">
             <Logo size={36} wordmark speed="paused" />
           </Link>
-          <nav className="app-nav__sections" aria-label="Main navigation">
+          <nav id="main-navigation" className={`app-nav__sections ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
             <div className="app-nav__primary">
               {navLinks.primary.map((link) => (
                 <NavLink key={link.to} to={link.to} end={link.end}>
@@ -225,19 +242,6 @@ export default function AppNavigation({ links }) {
                 </NavLink>
               ))}
             </div>
-            {user?.role === 'ROLE_CUSTOMER' && (
-              <button
-                ref={cartButtonRef}
-                className="app-nav__cart"
-                type="button"
-                aria-label="Open shopping cart"
-                aria-expanded={cartOpen}
-                onClick={() => setCartOpen(true)}
-              >
-                <CartIcon />
-                <span>Cart</span>
-              </button>
-            )}
             {navLinks.menus.length > 0 && (
               <div className="app-nav__menus">
                 {navLinks.menus.map((menu, index) => {
@@ -270,6 +274,30 @@ export default function AppNavigation({ links }) {
             )}
           </nav>
           <div className="app-nav__actions">
+            {user?.role === 'ROLE_CUSTOMER' && (
+              <button
+                ref={cartButtonRef}
+                className="app-nav__cart"
+                type="button"
+                aria-label="Open shopping cart"
+                aria-expanded={cartOpen}
+                onClick={() => setCartOpen(true)}
+              >
+                <CartIcon />
+                <span>Cart</span>
+              </button>
+            )}
+            {user && (
+              <button
+                className="app-nav__toggle"
+                type="button"
+                aria-expanded={menuOpen}
+                aria-controls="main-navigation"
+                onClick={() => setMenuOpen((open) => !open)}
+              >
+                {menuOpen ? 'Close' : 'Menu'}
+              </button>
+            )}
             {user ? (
               <div className="app-nav__user">
                 <Avatar user={user} size="2.25rem" />
